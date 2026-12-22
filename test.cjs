@@ -1,0 +1,638 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source=require('fs').readFileSync(__dirname+'/VoiceRadar.js','utf8');
+async function boot(storage={}, missing=false,config={}) {
+  let now=1700000000000, panel, show, change, unload;
+  const events={}, alerts=[],links=[],copies=[];let menu,tick,channelMenu,profileTab;
+  const bindings=new Set();
+  function register(o,global) {
+    if(global && config.deny) throw Error("unsupported");
+    const binding={...o,global};
+    bindings.add(binding);show=o.run;
+    return ()=>bindings.delete(binding);
+  }
+  const phoenix={
+    platform:"windows",fetch:config.fetch,here:config.here,
+    gateway:new Proxy({},{get:(_,k)=>missing && k==='voiceStateUpdate'?undefined:k}),
+    storage:{delete:k=>delete storage[k],set:(k,v)=>storage[k]=structuredClone(v),get:k=>structuredClone(storage[k])},
+    on:(k,fn)=>events[k]=fn,onAccountSwitch:f=>change=f,onUnload:f=>unload=f,
+    sleep:n=>n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;}),
+    discord:{patch:config.patch,get:config.get,voice:config.voice,me:config.me || (async()=>({id:'1'}))},
+    stores:{sql:config.sql || (async()=>[{k:'0010:0020',name:'Общий'}])},
+    ui:{addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{if(o.target==="channel")channelMenu=o;else menu=o;return ()=>{};},addShortcut:o=>register(o,false),addGlobalShortcut:o=>register(o,true),
+      addUserPanel:()=>Object.assign(()=>{},{update(){}}),
+      showFloatingPanel:o=>{panel=o;return {setHeader:header=>panel.header=header,update:v=>panel={...panel,...v}, close:()=>panel=null};}}
+  };
+  vm.runInNewContext(config.source || source,{phoenix,Date:class extends Date {static now(){return now;}}});
+  await new Promise(setImmediate);
+  show();
+  const voice=(id,c='20',extra={})=>events.voiceStateUpdate({user_id:id,channel_id:c,guild_id:'10',...extra});
+  return {profile:(id,currentUserId="1")=>profileTab.render({userId:id,currentUserId}),channelMenu,links,copies,tick:()=>tick(),events,alerts,menu,storage,voice,change,unload,bindings,show:()=>show(),add:t=>now+=t,
+    move:(x,y)=>panel.onMove(x,y),text:()=>JSON.stringify(panel),sections:()=>panel.sections,
+    click:label=>panel.sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress()};
+}
+const flush=()=>new Promise(setImmediate);
+test('Люди вне общего звонка не попадают в журнал. Повторы и mute не удваивают время',async()=>{
+ const a=await boot();
+ a.voice('2','20',{member:{nick:'Ира'}});
+ a.voice('3','30'); a.voice('1'); a.add(3200); a.voice('2','20',{self_mute:true}); await flush();
+ assert.match(a.text(),/Ира/); assert.match(a.text(),/Общий/); assert.match(a.text(),/микрофон/);
+ a.add(700); a.voice('1',null); a.voice('1',null);
+ assert.equal(a.storage.radar_1.people['2'].total,3900);
+ assert.equal(a.storage.radar_1.log.length,2);
+ assert.equal(a.storage.radar_1.people['3'],undefined);
+});
+test('Закрепление, поиск, восстановление после перезапуска, очистка',async()=>{
+ const a=await boot(); a.voice('1');a.voice('2');await flush();a.click('Закрепить');await flush();
+ a.sections().find(s=>s.type==='field').onInput('missing');await flush();assert.match(a.text(),/Нет записей/);
+ a.add(8000);a.unload();
+ const b=await boot(a.storage);b.click('Закреплённые');await flush();assert.match(b.text(),/Открепить/);
+ b.click('История');await flush();assert.match(b.text(),/0:00:08/);
+ b.click('Сервис');await flush();b.click('Очистить историю и закрепления');await flush();
+ b.click('Подтвердить очистку');assert.deepEqual(b.storage.radar_1.log,[]);
+});
+test('Переключение аккаунта и запоздалый READY',async()=>{
+ const a=await boot();a.voice('1');a.voice('2','20',{member:{nick:'Анна'}});a.change('9');
+ a.events.ready({user:{id:'1'}});await flush();assert.doesNotMatch(a.text(),/Анна/);
+ a.voice('9');a.voice('4');assert.deepEqual(Object.keys(a.storage.radar_9.people),['4']);
+ a.change('1');await flush();assert.match(a.text(),/Анна/);
+});
+test('Начальное состояние, пакетное перемещение и исключение ботов',async()=>{
+ const a=await boot();a.events.ready({user:{id:'1'},guilds:[{id:'10',voice_states:[
+ {user_id:'1',channel_id:'20'},{user_id:'2',channel_id:'20'},{user_id:'3',channel_id:'20',member:{user:{bot:true}}}]}]});
+ a.add(12500);a.events.voiceStateUpdateBatch({guild_id:'10',voice_states:[{user_id:'1',channel_id:'21'},{user_id:'2',channel_id:'21'}]});
+ a.add(500);a.events.guildDelete({id:'10'});assert.equal(a.storage.radar_1.people['2'].total,13000);
+ assert.equal(a.storage.radar_1.people['3'],undefined);
+});
+test('Диагностика отсутствующего события',async()=>{
+ const a=await boot({},true);a.click('Сервис');await flush();assert.match(a.text(),/Нет voiceStateUpdate/);
+});
+test('Ограничение истории и сохранение избранного',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Закрепить');a.voice('2',null);
+ for(let i=3;i<110;i++){a.add(500);a.voice(String(i));a.voice(String(i),null);}
+ assert.equal(a.storage.radar_1.log.length,200);assert.equal(Object.keys(a.storage.radar_1.people).length,16);
+ assert.equal(a.storage.radar_1.people['2'].pin,true);
+});
+test('Камера, длительность эфира, перемещение и выход без повторов',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');a.voice('1',null);
+ const flags={self_stream:true,self_video:true};
+ a.voice('2','20',flags);a.voice('2','20',flags);a.add(4300);
+ a.voice('2','20',{self_stream:false,self_video:false});a.voice('2','21');a.voice('2',null);
+ const h=a.storage.history_1_2;
+ assert.deepEqual(h.map(e=>e.kind),['leave','move','camera','stream','camera','stream','end','meeting']);
+ assert.match(h[3].text,/0:00:04/);
+});
+test('Снимок входа не вызывает уведомлений, пассивное обновление и поздний выход',async()=>{
+ const a=await boot();a.menu.onPress({id:'2',currentUserId:'1'});await flush();
+ a.click('Уведомлять');await flush();
+ a.events.readySupplemental({guilds:[{id:'10',voice_states:[{user_id:'2',channel_id:'20'}]}]});
+ assert.equal(a.alerts.length,0);
+ a.events.passiveUpdateV2({guild_id:'11',updated_voice_states:[{user_id:'2',channel_id:'32'}]});
+ a.events.passiveUpdateV2({guild_id:'10',removed_voice_states:['2']});
+ assert.equal(a.alerts.length,1);assert.equal(a.storage.history_1_2[0].kind,'move');
+ a.events.passiveUpdateV2({guild_id:'11',removed_voice_states:['2']});
+ assert.equal(a.storage.history_1_2[0].kind,'leave');
+});
+test('По 200 записей в каждом журнале независимо от общей ленты',async()=>{
+ const a=await boot();a.menu.onPress({id:'2'});a.menu.onPress({id:'3'});
+ for(const id of ['2','3']) for(let i=0;i<204;i++) a.voice(id,i%2?'20':'21');
+ for(const id of ['2','3']) {
+   const list=a.storage['history_1_'+id];assert.equal(list.length,200);assert.ok(list.every(e=>e.id===id));
+ }
+ assert.equal(a.storage.radar_1.log.length,200);
+});
+test('Удаление собеседника не стирает чужие записи и не добавляет его обратно в тот же звонок',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');a.add(10);a.voice('3');await flush();
+ a.click('История');await flush();a.click('Удалить из радара');await flush();a.click('Подтвердить удаление');
+ a.voice('3');assert.equal(a.storage.history_1_3,undefined);assert.equal(a.storage.radar_1.people['3'],undefined);
+ assert.ok(a.storage.history_1_2.length);assert.ok(a.storage.radar_1.log.every(e=>e.id==='2'));
+});
+test('Настройки и ручное добавление через меню',async()=>{
+ const a=await boot();a.click('Сервис');await flush();
+ a.sections().find(s=>s.type==='switch').onToggle(false);a.voice('1');a.voice('2');
+ assert.deepEqual(a.storage.radar_1.people,{});
+ a.menu.onPress({id:'2',currentUserId:'1'});await flush();
+ assert.equal(a.storage.radar_1.people['2'].pin,true);
+ assert.match(a.text(),/с вами/);
+});
+test('Совместимость с записью 0.1.0 и сохранение её в персональном журнале',async()=>{
+ const old={id:'2',name:'Аня',text:'Старая встреча',time:1680000000000};
+ const a=await boot({radar_1:{people:{2:{name:'Аня',pin:true,total:7200,last:old.time}},log:[old]}});
+ a.voice('2');assert.equal(a.storage.radar_1.people['2'].total,7200);
+ assert.deepEqual(a.storage.history_1_2.at(-1),old);
+});
+test('Действие старой панели после смены аккаунта игнорируется',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();
+ const old=a.sections().flatMap(s=>s.buttons||[]).find(b=>b.label==='Закрепить');
+ a.change('9');old.onPress();assert.equal(a.storage.radar_9,undefined);
+ assert.equal(a.storage.radar_1.people['2'].pin,false);
+});
+test('Тихий контакт сохраняет записи из ленты 0.1.0 при её переполнении',async()=>{
+ const old={id:'2',name:'Аня',text:'Встреча',time:1680000000000};
+ const a=await boot({radar_1:{people:{2:{name:'Аня',pin:true,total:7200,last:old.time}},log:[old]}});
+ a.menu.onPress({id:'3'});
+ for(let i=0;i<201;i++) a.voice('3',i%2?'20':'21');
+ assert.ok(!a.storage.radar_1.log.some(e=>e.id==='2'));
+ assert.deepEqual(a.storage.history_1_2,[old]);
+});
+test('Клавиша и положение панели записываются отдельно для аккаунта',async()=>{
+ const a=await boot();a.click('Сервис');await flush();
+ a.sections().find(s=>s.type==='select').onChange('5');await flush();
+ a.move(42,57);a.show();a.show();assert.equal(JSON.parse(a.text()).x,42);assert.equal(JSON.parse(a.text()).y,57);
+ assert.equal(a.storage.radar_1.key,'5');assert.match(a.text(),/Alt\+5/);
+ a.change('9');await flush();a.click('Сервис');await flush();assert.match(a.text(),/Alt\+2/);
+});
+test('Невалидная база не перезаписывается',async()=>{
+ const a=await boot({radar_1:{people:5,log:null}});
+ a.voice('1');a.voice('2');await flush();assert.match(a.text(),/хранилищем/);
+ a.unload();assert.deepEqual(a.storage.radar_1,{people:5,log:null});
+});
+test('В голосе — поиск по логину при наличии ника, переход, ссылка и закрепление',async()=>{
+ const a=await boot();
+ a.voice('2','20',{member:{nick:'Анна',user:{username:'mooncat'}}});
+ a.voice('3','30',{member:{nick:'Денис'}});
+ a.click('В голосе');await flush();
+ assert.match(a.text(),/Денис/);assert.match(a.text(),/Анна/);
+ a.sections().find(s=>s.type==='field').onInput('MOONCAT');await flush();
+ assert.match(a.text(),/Анна/);assert.doesNotMatch(a.text(),/Денис/);
+ assert.equal(a.storage.radar_1,undefined);
+ a.click('Открыть канал');a.click('Копировать ссылку');
+ assert.deepEqual(a.links,['discord://channels/10/20']);
+ assert.deepEqual(a.copies,['https://discord.com/channels/10/20']);
+ a.click('Закрепить');await flush();assert.equal(a.storage.radar_1.people['2'].pin,true);
+ assert.equal(a.storage.radar_1.people['3'],undefined);
+});
+test('Со мной — при выключенном запоминании исключаются боты и посторонние каналы',async()=>{
+ const a=await boot();a.click('Сервис');await flush();
+ a.sections().find(s=>s.type==='switch').onToggle(false);
+ a.voice('1');a.voice('2','20',{member:{nick:'Оля'}});a.voice('3','30',{member:{nick:'Пётр'}});
+ a.voice('4','20',{member:{nick:'Робот',user:{bot:true}}});
+ a.click('Со мной');await flush();assert.match(a.text(),/Оля/);assert.doesNotMatch(a.text(),/Пётр|Робот/);
+ assert.deepEqual(a.storage.radar_1.people,{});
+ a.voice('1',null);await flush();assert.match(a.text(),/Пока нет данных/);
+});
+test('Состав канала раскрывается из недавних и фильтрует другие каналы',async()=>{
+ const a=await boot();a.voice('1');a.voice('2','20',{member:{nick:'Алёна'}});a.voice('3','30',{member:{nick:'Миша'}});
+ await flush();a.click('Состав');await flush();assert.match(a.text(),/Алёна/);assert.doesNotMatch(a.text(),/Миша/);
+ a.click('Все каналы');await flush();assert.match(a.text(),/Миша/);
+});
+test('После сна исключается неизвестное время, первый снимок не вызывает баннер',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Уведомлять');
+ a.add(5000);a.tick();await flush();a.add(3600000);a.tick();await flush();
+ assert.equal(a.storage.radar_1.people['2'].total,5000);
+ assert.equal(a.storage.history_1_2[0].kind,'gap');
+ a.voice('2');a.voice('1');a.add(3000);a.voice('1',null);
+ assert.equal(a.storage.radar_1.people['2'].total,8000);assert.equal(a.alerts.length,0);
+});
+test('Переход часов назад до события не даёт отрицательное время',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');a.add(6000);a.voice('1');a.add(-300000);a.voice('2',null);
+ assert.equal(a.storage.radar_1.people['2'].total,6000);
+ assert.equal(a.storage.history_1_2[0].kind,'gap');
+});
+test('Постраничный просмотр большого списка и возврат на начало',async()=>{
+ const a=await boot();a.events.guildCreate({id:'10',voice_states:Array.from({length:110},(_,i)=>({user_id:String(i+10),channel_id:'20',member:{nick:'Имя'+String(i).padStart(3,'0')}}))});
+ a.click('В голосе');await flush();assert.match(a.text(),/Найдено · 110/);assert.doesNotMatch(a.text(),/из 0 сохранённых/);assert.match(a.text(),/Имя000/);assert.doesNotMatch(a.text(),/Имя006/);
+ a.click('→');await flush();assert.match(a.text(),/Имя006/);a.click('2 / 19');await flush();assert.match(a.text(),/Имя000/);
+});
+async function fullRoom(type=2,limit=2) {
+ const a=await boot();
+ a.events.guildCreate({id:'10',name:'Сервер',channels:[{id:'20',name:'Студия',type,user_limit:limit}],
+   voice_states:[{user_id:'2',channel_id:'20'},{user_id:'3',channel_id:'20'}]});
+ a.click('В голосе');await flush();return a;
+}
+test('Переход из заполненного канала даёт один баннер, открытие только вручную',async()=>{
+ const a=await fullRoom();assert.match(a.text(),/2 из 2 мест/);
+ a.click('Ждать место');a.voice('3','30');a.voice('3','30');
+ assert.equal(a.alerts.length,1);assert.deepEqual(a.links,[]);
+ a.alerts[0].onPress();assert.deepEqual(a.links,['discord://channels/10/20']);
+ a.voice('1');await flush();assert.doesNotMatch(a.text(),/Отменить ожидание/);
+ a.alerts[0].onPress();assert.equal(a.links.length,1);
+});
+test('Замена участника одним пакетом не порождает ложного свободного места',async()=>{
+ const a=await fullRoom();a.click('Ждать место');
+ a.events.voiceStateUpdateBatch([{user_id:'2',channel_id:null,guild_id:'10'},{user_id:'4',channel_id:'20',guild_id:'10'}]);
+ assert.equal(a.alerts.length,0);
+ a.voice('4',null);a.voice('5');a.alerts[0].onPress();assert.equal(a.links.length,0);
+ a.voice('5',null);assert.equal(a.alerts.length,2);
+});
+test('Каналы без лимита, сцены и канал пользователя не предлагают ожидание',async()=>{
+ for(const a of [await fullRoom(2,0),await fullRoom(13,2),await fullRoom(2,3)])
+   assert.doesNotMatch(a.text(),/Ждать место/);
+ const a=await fullRoom();a.voice('1');await flush();assert.doesNotMatch(a.text(),/Ждать место/);
+});
+test('Изменение и снятие лимита канала',async()=>{
+ const a=await fullRoom();a.click('Ждать место');
+ a.events.channelUpdate({id:'20',type:2,user_limit:3});assert.equal(a.alerts.length,1);
+ a.events.channelUpdate({id:'20',type:2,user_limit:0});await flush();
+ assert.doesNotMatch(a.text(),/Отменить ожидание/);
+});
+test('Отмена, смена аккаунта, пауза или удаление не дают баннер',async()=>{
+ for(const action of [a=>a.click('Отменить ожидание'),a=>a.change('9'),a=>a.add(90000),
+   a=>a.events.channelDelete({id:'20'}),a=>a.events.guildDelete({id:'10'})]){
+  const a=await fullRoom();a.click('Ждать место');await flush();action(a);
+  a.voice('3',null);await flush();assert.equal(a.alerts.length,0);assert.doesNotMatch(a.text(),/Отменить ожидание/);
+ }
+});
+test('Контекстное меню канала и подсчёт мест с ботами',async()=>{
+ const a=await fullRoom(2,3);a.voice('4','20',{member:{user:{bot:true}}});a.voice('5','40',{member:{nick:'Чужой'}});
+ a.channelMenu.onPress({channelId:'20',currentUserId:'1'});await flush();
+ assert.match(a.text(),/3 из 3 мест/);assert.doesNotMatch(a.text(),/Чужой/);
+ assert.match(a.text(),/Ждать место/);
+});
+test('Повторная синхронизация не интерпретируется как освобождение места',async()=>{
+ const a=await fullRoom();a.click('Ждать место');
+ a.events.readySupplemental({guilds:[]});await flush();
+ assert.equal(a.alerts.length,0);assert.doesNotMatch(a.text(),/Отменить ожидание/);
+});
+test('В ленте и личном журнале можно отделить трансляции от переходов',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');a.voice('2','20',{self_stream:true});a.voice('2','30');
+ await flush();for (const label of ['История','Лента']) {
+  a.click(label);await flush();
+  const select=a.sections().find(s=>s.title==='События');
+  select.onChange('media');await flush();assert.match(a.text(),/Начало эфира/);assert.doesNotMatch(a.text(),/→/);
+  select.onChange('voice');await flush();assert.match(a.text(),/→/);assert.doesNotMatch(a.text(),/Начало эфира/);
+ }
+});
+test('Карточки, значки в шапке и снятие отметки через минуту',async()=>{
+ const a=await boot();a.voice('1');a.voice('2','20',{self_stream:true});await flush();
+ a.click('Закрепить');await flush();assert.match(a.text(),/В голосе 1\/1/);assert.match(a.text(),/★ 1/);
+ assert.match(a.text(),/LIVE/);assert.match(a.text(),/↗ вход/);
+ a.add(3200);a.voice('2',null);await flush();
+ assert.match(a.text(),/↘ выход/);assert.match(a.text(),/Вместе 0:00:03/);
+ for(let i=0;i<13;i++){a.add(5000);a.tick();await flush();}
+ assert.doesNotMatch(a.text(),/↘ выход/);
+});
+test('Оформление сохраняется, сброс не стирает историю',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Сервис');await flush();
+ const option=name=>a.sections().find(s=>s.title===name);
+ option('Ширина панели').onChange('680');option('Карточек на странице').onChange('4');
+ option('Компактные карточки').onToggle(true);await flush();
+ const b=await boot(a.storage);assert.equal(JSON.parse(b.text()).width,680);
+ assert.doesNotMatch(b.text(),/Вместе 0:/);
+ b.click('Сервис');await flush();b.click('Сбросить оформление');await flush();
+ b.click('Недавние');await flush();assert.equal(JSON.parse(b.text()).width,480);assert.match(b.text(),/Вместе 0:/);
+});
+test('Ручной порядок закреплений при одинаковых датах сохраняется после перезапуска',async()=>{
+ const a=await boot();a.menu.onPress({id:'2'});a.menu.onPress({id:'3'});await flush();
+ a.click('↓');await flush();
+ const b=await boot(a.storage);b.click('Закреплённые');await flush();
+ assert.match(b.sections().find(s=>s.title?.startsWith('★')).title,/★ 3/);
+ b.click('↓');await flush();assert.match(b.sections().find(s=>s.title?.startsWith('★')).title,/★ 2/);
+});
+test('История возвращает к поиску на второй странице',async()=>{
+ const a=await boot();a.voice('1');
+ for(let i=2;i<12;i++) a.voice(String(i),'20',{member:{nick:'Имя'+i}});
+ await flush();a.sections().find(s=>s.type==='field').onInput('Имя');await flush();
+ a.click('→');await flush();a.click('История');await flush();a.click('Назад');await flush();
+ assert.equal(a.sections().find(s=>s.type==='field').value,'Имя');assert.match(a.text(),/2 \/ 2/);
+});
+test('Уведомление с аватаром ведёт в историю при нажатии',async()=>{
+ const a=await boot();a.menu.onPress({id:'2'});await flush();a.click('Уведомлять');
+ a.voice('2','20',{member:{user:{username:'Маша',avatar:'a'.repeat(32)}}});await flush();
+ assert.match(a.alerts[0].image,/^https:\/\/cdn\.discordapp\.com\/avatars\/2\//);
+ a.alerts[0].onPress();await flush();assert.match(a.text(),/За 7 дней/);
+ assert.doesNotMatch(JSON.stringify(a.storage),/cdn\.discordapp/);
+});
+test('Приоритет голосовых в недавних не меняет порядок закреплённых',async()=>{
+ const a=await boot();a.voice('1');a.voice('2','20',{member:{nick:'Ира'}});a.add(100);
+ a.voice('3','20',{member:{nick:'Ева'}});a.voice('3',null);await flush();
+ assert.ok(a.text().indexOf('Ева')<a.text().indexOf('Ира'));
+ a.click('Сервис');await flush();a.sections().find(s=>s.title?.startsWith('Сначала в голосе')).onToggle(true);
+ a.click('Недавние');await flush();assert.ok(a.text().indexOf('Ира')<a.text().indexOf('Ева'));
+});
+test('Global — по умолчанию локальная клавиша, смена режимов без дублирования',async()=>{
+ const a=await boot({},false,{});
+ const current=()=>[...a.bindings][0];
+ const first=current();
+ assert.equal(a.bindings.size,1);assert.equal(first.global,false);
+ a.click('Сервис');await flush();
+ const option=t=>a.sections().find(s=>s.title===t);
+ option('Глобальная клавиша Windows').onToggle(true);await flush();
+ assert.equal(a.bindings.size,1);assert.equal(current().global,true);
+ first.run();assert.match(a.text(),/глобально в Windows/);
+ option('Использовать Ctrl+Shift вместо Alt').onToggle(true);await flush();
+ assert.equal(current().alt,false);assert.equal(current().ctrl,true);assert.equal(current().shift,true);
+ a.change('9');await flush();assert.equal(current().global,false);
+ a.change('1');await flush();assert.equal(current().global,true);
+ a.unload();assert.equal(a.bindings.size,0);
+});
+test('Global — при отказе регистрации остаётся локальное сочетание',async()=>{
+ const a=await boot({},false,{deny:true});a.click('Сервис');await flush();
+ a.sections().find(s=>s.title==='Глобальная клавиша Windows').onToggle(true);await flush();
+ assert.equal(a.bindings.size,1);assert.equal([...a.bindings][0].global,false);
+ assert.match(a.text(),/Выбрано локальное/);assert.equal(a.storage.radar_1.globalKey,false);
+});
+test('Единая сборка без глобальной клавиши на неподдерживаемом клиенте',async()=>{
+ const a=await boot({radar_1:{globalKey:true,people:{},log:[]}},false,{deny:true});
+ assert.equal([...a.bindings][0].global,false);
+ assert.match(source,/^\/\/ @permissions .*discord-write global-shortcuts/m);
+});
+test('Диагностика содержит агрегированные счётчики без идентификаторов и имён',async()=>{
+ const a=await boot();
+ a.events.guildCreate({id:'123456789',name:'SecretGuild',channels:[{id:'987654321',name:'SecretChannel'}]});
+ a.voice('1');a.voice('345678901','20',{member:{nick:'SecretName'}});
+ a.events.voiceStateUpdateBatch([{user_id:'345678901',channel_id:'20'}]);
+ a.events.passiveUpdateV2({guild_id:'10',removed_voice_states:['345678901']});
+ a.click('Сервис');await flush();a.click('Скопировать отчёт');
+ const report=a.copies[0];
+ assert.match(report,/одиночные 2 · пакетные 1 · фоновые 1/);
+ assert.doesNotMatch(report,/Secret|123456789|987654321|345678901/);
+ a.change('9');await flush();a.click('Сервис');await flush();a.click('Скопировать отчёт');
+ assert.match(a.copies[1],/одиночные 0 · пакетные 0 · фоновые 0/);
+});
+test('Локальное определение пользователя работает без запроса профиля',async()=>{
+ let calls=0;
+ const a=await boot({},false,{here:()=>({userId:'7'}),me:async()=>{calls++;throw Error();}});
+ a.voice('7');a.voice('2');assert.equal(calls,0);assert.ok(a.storage.radar_7.people['2']);
+});
+test('Ответы прежнего аккаунта не меняют диагностику нового',async()=>{
+ let rejectOld;
+ const a=await boot({},false,{me:()=>new Promise((_,reject)=>{rejectOld=reject;})});
+ a.change('9');rejectOld(Error('late'));await flush();a.click('Сервис');await flush();
+ assert.doesNotMatch(a.text(),/Не удалось прочитать профиль/);
+});
+test('Обновление кэша сохраняет приоритет актуальных данных от Phoenix',async()=>{
+ let name='Первый';
+ const a=await boot({},false,{sql:async()=>[{k:'10:20',type:2,name,user_limit:2}]});
+ a.voice('1');a.voice('2');await flush();assert.match(a.text(),/Первый/);
+ async function refresh(){
+   a.click('Сервис');await flush();a.click('Обновить кэш каналов');await flush();a.click('Недавние');await flush();
+ }
+ name='Второй';await refresh();assert.match(a.text(),/Второй/);
+ a.events.channelUpdate({id:'20',name:'Событие',type:2,user_limit:4});await refresh();
+ assert.match(a.text(),/Событие/);assert.match(a.text(),/2\/4/);
+});
+async function withCall(voice) {
+ const a=await boot({},false,{voice});a.voice('1','20',{self_mute:false,self_deaf:false});
+ a.click('Сервис');await flush();a.sections().find(s=>s.title==='Кнопки управления моим звонком').onToggle(true);
+ a.click('Со мной');await flush();return a;
+}
+const getButton=(a,label)=>a.sections().flatMap(s=>s.buttons||[]).find(b=>b.label===label);
+test('Команды своего звонка отправляются только вручную, без повторов до подтверждения',async()=>{
+ const actions=[];const a=await withCall(async v=>actions.push(v));
+ const mic=getButton(a,'Выкл. микрофон');mic.onPress();mic.onPress();await flush();
+ assert.deepEqual(actions,['toggleMute']);assert.match(a.text(),/Ожидание подтверждения/);
+ a.voice('1','20',{self_mute:true});await flush();a.click('Выкл. звук');
+ a.voice('1','20',{self_deaf:true});await flush();assert.deepEqual(actions,['toggleMute','toggleDeafen']);
+ assert.match(a.text(),/Вкл. звук/);
+});
+test('Выход требует подтверждения в том же канале',async()=>{
+ const actions=[];const a=await withCall(async v=>actions.push(v));a.click('Выйти…');await flush();
+ const previous=getButton(a,'Выйти из звонка');a.voice('1','21');previous.onPress();await flush();
+ assert.deepEqual(actions,[]);a.click('Выйти…');await flush();a.click('Остаться');await flush();
+ assert.deepEqual(actions,[]);a.click('Выйти…');await flush();a.click('Выйти из звонка');
+ assert.deepEqual(actions,['leave']);
+});
+test('Нет голосового API или действие отклонено',async()=>{
+ const a=await withCall();assert.match(a.text(),/Управление недоступно/);
+ const b=await withCall(async()=>{throw Error('unsupported');});
+ b.click('Выкл. микрофон');await flush();assert.match(b.text(),/отклонена/);
+});
+test('По истечении тайм-аута команда не повторяется',async()=>{
+ const actions=[];const a=await withCall(async v=>actions.push(v));a.click('Выкл. звук');
+ a.add(11000);a.tick();await flush();assert.match(a.text(),/Нет подтверждения/);
+ assert.equal(actions.length,1);
+});
+test('Устройства и игра обновляются в памяти и очищаются при offline',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');
+ a.events.presenceUpdate({user:{id:'2'},status:'online',client_status:{desktop:'online',mobile:'idle'},activities:[{type:0,name:'TestGame'}]});
+ await flush();assert.match(a.text(),/ПК · Телефон · TestGame/);assert.doesNotMatch(JSON.stringify(a.storage),/TestGame/);
+ a.events.presenceUpdate({user_id:'2',status:'offline'});await flush();assert.doesNotMatch(a.text(),/TestGame/);
+});
+test('Группировка учитывает только известное время и отделяет два канала',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');a.add(3200);a.voice('2','21');a.add(2600);a.voice('2',null);
+ await flush();a.click('История');await flush();a.sections().find(s=>s.title==='Группировать по посещениям').onToggle(true);await flush();
+ assert.match(a.text(),/По наблюдениям 0:00:03/);assert.match(a.text(),/По наблюдениям 0:00:02/);
+ assert.match(a.text(),/Всего вместе 0:00:03/);
+});
+test('Ручной фокус отражает переход, не подключая автоматически',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();a.click('История');await flush();
+ a.sections().find(s=>s.title?.startsWith('Показывать в фокусе')).onToggle(true);a.click('Назад');
+ a.voice('2','33');await flush();assert.match(a.text(),/Фокус · 2/);assert.deepEqual(a.links,[]);
+ a.click('Открыть канал');assert.deepEqual(a.links,['discord://channels/10/33']);
+ a.click('Снять фокус');await flush();assert.doesNotMatch(a.text(),/Фокус · 2/);
+});
+test('Уведомления об эфире и выходе включаются отдельно',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Уведомлять');a.click('Сервис');await flush();
+ for(const opt of a.sections().filter(s=>s.title?.startsWith('Также уведомлять'))) opt.onToggle(true);
+ a.voice('2','20',{self_stream:true});a.voice('2','20',{self_stream:true});a.voice('2',null);
+ assert.equal(a.alerts.length,2);assert.match(a.alerts[1].body,/Выход/);
+});
+test('Ожидание в фокусе переходит в другой заполненный канал и снимается при выходе',async()=>{
+ const a=await fullRoom();
+ a.menu.onPress({id:'2'});await flush();a.click('История');await flush();
+ a.sections().find(s=>s.title?.startsWith('Показывать в фокусе')).onToggle(true);a.click('Назад');await flush();
+ a.click('Ждать с 2');a.events.channelCreate({id:'30',type:2,name:'Второй',user_limit:2});a.voice('4','30');a.voice('2','30');await flush();
+ assert.match(a.text(),/Жду место · Сервер \/ Второй/);assert.equal(a.alerts.length,0);
+ a.voice('4',null);assert.equal(a.alerts.length,1);a.voice('2',null);await flush();
+ assert.doesNotMatch(a.text(),/Отменить ожидание/);assert.deepEqual(a.links,[]);
+});
+test('При смене активного аккаунта старая кнопка не выполняет голосовую команду',async()=>{
+ let owner='1',count=0;
+ const a=await boot({radar_1:{people:{},log:[],controls:true}},false,{here:()=>({userId:owner}),voice:async()=>count++});
+ a.voice('1','20',{self_mute:false});a.click('Со мной');await flush();owner='9';a.click('Выкл. микрофон');await flush();
+ assert.equal(count,0);
+});
+const frameURL='https://cdn.discordapp.com/stream-previews/test.jpg?ex=123';
+const frameResponse={ok:true,json:()=>({url:frameURL})};
+test('Кадр по запросу, общий кэш профиля и панели, истечение через минуту',async()=>{
+ const paths=[],refresh=[];
+ const a=await boot({},false,{get:async path=>{paths.push(path);return frameResponse},refresh:id=>refresh.push(id)});
+ a.voice('1');a.voice('2','20',{self_stream:true});await flush();
+ assert.equal(a.profile('2')[0].images.length,0);assert.equal(paths.length,0);
+ a.click('Кадр эфира');a.click('Кадр эфира');await flush();
+ assert.deepEqual(paths,['/streams/guild%3A10%3A20%3A2/preview']);
+ assert.equal(a.alerts.at(-1).image,frameURL);
+ a.voice('2','20',{self_mute:true});
+ assert.equal(a.profile('2')[0].images[0],frameURL);
+ a.click('Кадр эфира');await flush();assert.equal(paths.length,1);
+ assert.doesNotMatch(JSON.stringify(a.storage),/stream-previews/);
+ refresh.length=0;a.add(60000);a.tick();await flush();
+ assert.ok(refresh.includes('2'));assert.equal(a.profile('2')[0].images.length,0);
+});
+test('Старые кадры отбрасываются при перезапуске эфира, переходе, выгрузке и смене аккаунта',async()=>{
+ for(const stop of [a=>{a.voice('2','20',{self_stream:false});a.voice('2','20',{self_stream:true})},a=>a.voice('2','30',{self_stream:true}),a=>a.change('9'),a=>a.unload()]){
+  let finish;
+  const a=await boot({},false,{get:()=>new Promise(resolve=>finish=resolve)});
+  a.voice('1');a.voice('2','20',{self_stream:true});await flush();
+  a.click('Кадр эфира');stop(a);finish(frameResponse);await flush();
+  assert.ok(!a.alerts.some(x=>x.image===frameURL));
+  assert.doesNotMatch(JSON.stringify(a.profile('2')),/stream-previews/);
+ }
+});
+test('Кадр недоступен или домен посторонний — без вывода ссылки и повторов',async()=>{
+ for(const result of [{status:403},{status:429,json:()=>({retry_after:80})},{ok:true,json:()=>({url:'https://cdn.discordapp.com.bad.example/test'})}]){
+  let count=0;
+  const a=await boot({},false,{get:async()=>{count++;return result}});
+  a.voice('1');a.voice('2','20',{self_stream:true});await flush();
+  a.click('Кадр эфира');await flush();a.add(5000);a.click('Кадр эфира');await flush();
+  assert.equal(count,1);assert.ok(a.alerts.length);assert.ok(!a.alerts.some(x=>x.image));
+ }
+});
+test('Профиль показывает историю и позволяет закрепить только в текущем аккаунте',async()=>{
+ const a=await boot();a.voice('1');a.voice('2','20',{member:{nick:'Ира'}});await flush();
+ assert.equal(a.profile('2','9').length,0);assert.equal(a.profile('1').length,0);
+ const info=a.profile('2');assert.match(JSON.stringify(info),/Вместе/);
+ info.find(x=>x.label==='Закрепить').onPress();assert.ok(a.storage.radar_1.people['2'].pin);
+ info.find(x=>x.label==='Вся история').onPress();await flush();assert.match(a.text(),/Ира/);
+ a.change('9');info.find(x=>x.label==='Закрепить').onPress();assert.ok(!a.storage.radar_9?.people['2']);
+});
+test('Фильтры медиа сохраняют полное число участников канала',async()=>{
+ const a=await boot();a.voice('2','20',{member:{nick:'Лена'},self_stream:true});
+ a.voice('3','20',{member:{nick:'Маша'},self_video:true});a.click('В голосе');await flush();
+ a.click('Эфиры');await flush();assert.match(a.text(),/Лена/);assert.doesNotMatch(a.text(),/Маша/);assert.match(a.text(),/2 чел/);
+ a.click('Камеры');await flush();assert.match(a.text(),/Маша/);assert.doesNotMatch(a.text(),/Лена/);
+});
+async function mod(config={}) {
+ const calls=[];
+ const sql=async q=>{
+  if(q.includes("FROM guilds")) return [{v:JSON.stringify({roles:[{id:'10',permissions:String(1024+2**20+2**22+2**23+2**24)}]})}];
+  if(q.includes("FROM members")) return [{v:'{"roles":[]}'}];
+  if(q.includes("channel_overwrites")) return config.rules || [];
+  return [];
+ };
+ const patch=async(path,body)=>{calls.push([path,structuredClone(body)]);return config.reply || {ok:true};};
+ const a=await boot({},false,{here:()=>({userId:'1'}),sql,patch,...config});
+ a.voice('1');a.voice('2','30',{member:{nick:'Анна'},mute:false,deaf:false});
+ a.click('Сервис');await flush();
+ a.sections().find(s=>s.title==='Модерация на эту сессию').onToggle(true);await flush();
+ a.click('В голосе');await flush();
+ return {...a,calls,async approve(label){a.click(label);await flush();a.click('Подтвердить действие');await flush();}};
+}
+test('Модерация: состав фиксируется до подтверждения, возврат только из назначения',async()=>{
+ const a=await mod();a.voice('3','30');a.voice('4','30',{member:{user:{bot:true}}});await flush();
+ a.click('Всех ко мне');await flush();assert.equal(a.calls.length,0);a.voice('5','30');a.voice('3',null);
+ a.click('Подтвердить действие');await flush();
+ assert.deepEqual(a.calls,[['/guilds/10/members/2',{channel_id:'20'}]]);
+ a.voice('2');await flush();await a.approve('Вернуть перемещённых');
+ assert.deepEqual(a.calls[1],['/guilds/10/members/2',{channel_id:'30'}]);
+});
+test('Модерация: запрет для участника в любом из двух каналов блокирует перенос',async()=>{
+ for(const channel of ['20','30']){
+ const a=await mod({rules:[{k:'10:'+channel,v:'[{"id":"1","allow":"0","deny":"16777216"}]'}]});
+ await a.approve('Ко мне');assert.equal(a.calls.length,0);assert.match(a.text(),/Недостаточно прав/);
+ }
+});
+test('Серверные действия точечные и требуют подтверждения',async()=>{
+ for(const [action,body] of [['Мут сервера',{mute:true}],['Откл. звук',{deaf:true}],['Отключить от звонка',{channel_id:null}]]){
+ const a=await mod();await a.approve(action);assert.deepEqual(a.calls,[['/guilds/10/members/2',body]]);
+ }
+});
+test('Очередь прерывается после 429, следующих запросов нет',async()=>{
+ const a=await mod({reply:{ok:false,status:429,json:()=>({retry_after:15})}});a.voice('3','30');await flush();
+ await a.approve('Всех ко мне');assert.equal(a.calls.length,1);assert.match(a.text(),/пауза 15/);
+ await a.approve('Ко мне');assert.equal(a.calls.length,1);
+});
+test('Автоматический переход после освобождения места однократный',async()=>{
+ const a=await mod();a.events.channelUpdate({id:'30',type:2,user_limit:2});a.voice('3','30');await flush();
+ a.click('Ждать место');await flush();a.click('Перейти при освобождении');await flush();
+ a.voice('3',null);await flush();a.voice('2','30');await flush();
+ assert.deepEqual(a.calls,[['/guilds/10/members/1',{channel_id:'30'}]]);
+});
+test('Следование прекращается при ручном уходе, магнит ждёт подтверждения',async()=>{
+ const a=await mod();await a.approve('Следовать');a.voice('1','30');a.add(4100);a.voice('2','40');await flush();
+ assert.deepEqual(a.calls.map(x=>x[1].channel_id),['30','40']);
+ a.voice('1','40');a.voice('1','50');a.add(5000);a.voice('2','60');await flush();assert.equal(a.calls.length,2);
+ const b=await mod();await b.approve('Магнит');b.add(4100);b.voice('2','30');await flush();assert.equal(b.calls.length,1);
+ b.voice('2','20');b.voice('2','40');await flush();assert.equal(b.calls.length,2);
+ b.click('Остановить');b.voice('2','20');b.add(4100);b.voice('2','30');await flush();assert.equal(b.calls.length,2);
+});
+test('Отмена и смена аккаунта останавливают пакет между запросами',async()=>{
+ for(const stop of [a=>a.click('Остановить'),a=>a.change('9')]){
+ let resume;const a=await mod({pause:()=>new Promise(resolve=>resume=resolve)});
+ a.voice('3','30');await flush();await a.approve('Всех ко мне');stop(a);resume();await flush();assert.equal(a.calls.length,1);
+ }
+});
+async function connectWindow(a,code){
+ a.click('Сервис');await flush();
+ a.sections().find(s=>s.title==='Код из окна Windows').onInput(code);
+ a.click('Подключить окно');await flush();
+}
+test('Окно только после сопряжения. В памяти нет постоянного кода. Смена аккаунта разрывает связь',async()=>{
+ const requests=[];
+ const a=await boot({},false,{fetch:async(url,options)=>{
+  requests.push({url,options});
+  return {ok:true,text:()=>url.endsWith('/pair')?'VR1 DEF456':'OK'};
+ }});
+ a.voice('1');a.voice('2','20',{member:{nick:'Саша\nR\tX'}});await flush();assert.equal(requests.length,0);
+ await connectWindow(a,'ABC123DEF456');
+ assert.equal(requests.length,2);assert.equal(requests[0].options.headers['X-VoiceRadar'],'ABC123');
+ assert.equal(requests[1].url,'http://127.0.0.1:41827/view');
+ assert.match(requests[1].options.body,/Саша R X/);assert.equal(requests[1].options.redirectHosts.length,0);
+ assert.doesNotMatch(JSON.stringify(a.storage),/ABC123/);
+ a.change('9');a.tick();await flush();assert.equal(requests.length,2);
+});
+test('Ошибочный код и запоздалый ответ окна не раскрывают данные',async()=>{
+ for(const change of [false,true]){
+ let done;let n=0;
+ const a=await boot({},false,{fetch:()=>{n++;return new Promise(r=>done=r)}});
+ await connectWindow(a,'ABC123DEF456');if(change)a.change('9');
+ done({ok:true,text:()=>change?'VR1 DEF456':'WRONG'});await flush();assert.equal(n,1);
+ }
+});
+test('Проверка с запущенным окном Windows',{skip:!process.env.VR_WINDOW_CODE},async()=>{
+ const a=await boot({},false,{fetch:async(url,options)=>{
+    const result=await fetch(url,{...options,redirect:'error'});
+    const text=await result.text();return {ok:result.ok,text:()=>text};
+ }});
+ a.events.guildCreate({id:'10',name:'Студия',channels:[{id:'20',name:'Общий',type:2},{id:'30',name:'Игра',type:2}]});
+ a.voice('1');
+ for(const [id,name] of [['2','Аня'],['3','Дима'],['4','Тимур'],['5','Алиса'],['6','Маша']])
+   a.voice(id,'20',{member:{nick:name},self_stream:id==='3',self_video:id==='4',self_mute:id==='5'});
+ a.voice('6','30');await flush();
+ a.click('Закрепить');await flush();
+ await connectWindow(a,process.env.VR_WINDOW_CODE);
+ for(let i=0;i<40&&!a.text().includes('Окно подключено');i++) await new Promise(r=>setTimeout(r,50));
+ assert.match(a.text(),/Окно подключено/);
+});
+test('Пустой канал из снимка. Выбор состава и собственный переход последним',async()=>{
+ const a=await mod();a.events.guildCreate({id:'10',channels:[{id:'90',name:'Пустой',type:2},{id:'91',type:13}]});
+ a.voice('3','20');a.voice('4','20');await flush();
+ const picker=a.sections().find(x=>x.title?.startsWith('Перенести мой канал'));
+ assert.deepEqual(Array.from(picker.options,x=>x.value),['','90']);
+ picker.onChange('90');await flush();
+ a.sections().find(x=>x.type==='switch'&&x.title.endsWith(' · 3')).onToggle(false);await flush();
+ a.click('Подтвердить действие');await flush();
+ assert.deepEqual(a.calls.map(x=>x[0]),['/guilds/10/members/4','/guilds/10/members/1']);
+ assert.ok(a.calls.every(x=>x[1].channel_id==='90'));
+});
+test('История по выбору сохраняет снимок и собственный переход без дублей',async()=>{
+ const a=await boot();a.click('Сервис');await flush();
+ for(const title of ['Записывать состав и устройства в историю','Мои переходы в общей ленте'])
+   a.sections().find(x=>x.title===title).onToggle(true);
+ a.events.presenceUpdate({user:{id:'2'},client_status:{web:'online'}});
+ a.voice('1');a.voice('3','20',{member:{nick:'Алиса'}});a.voice('2','20',{member:{nick:'Ира'}});
+ a.voice('3','30');a.voice('1','40');a.voice('1','40',{self_mute:true});
+ const before=a.storage.history_1_2.find(e=>e.kind==='meeting').snapshot;
+ assert.deepEqual(before,{names:['Вы','Алиса','Ира'],count:3,device:'Браузер'});
+ assert.equal(a.storage.radar_1.log.filter(e=>e.id==='1'&&e.kind==='move').length,1);
+ a.click('Лента');await flush();assert.match(a.text(),/Вы, Алиса, Ира/);
+});
+test('Снимки выключены по умолчанию, поиск принимает ручное закрепление по ID',async()=>{
+ const a=await boot();a.voice('1');a.voice('2');await flush();
+ assert.equal(a.storage.history_1_2[0].snapshot,undefined);
+ a.sections().find(x=>x.type==='field').onInput('123456789012345678');await flush();
+ a.click('Закрепить по ID');await flush();assert.ok(a.storage.radar_1.people['123456789012345678'].pin);
+});
+test('Отказ при смене активного аккаунта, отсутствии кэша и удалении назначения',async()=>{
+ for(const config of [{here:()=>({userId:null})},{sql:async()=>[]}]){
+ const a=await mod(config);await a.approve('Ко мне');assert.equal(a.calls.length,0);
+ }
+ const a=await mod();a.click('Перейти сюда');await flush();a.events.channelDelete({id:'30'});await flush();
+ assert.doesNotMatch(a.text(),/Подтвердить действие/);assert.equal(a.calls.length,0);
+});
+test('Магнит выключается после трёх возвратов за минуту',async()=>{
+ const a=await mod();await a.approve('Магнит');
+ for(let i=0;i<4;i++){a.voice('2');a.add(3500);a.voice('2','30');await flush();}
+ assert.equal(a.calls.length,3);assert.match(a.text(),/частые переходы/);
+});
+test('Повторный вход в тот же канал делает старое подтверждение недействительным',async()=>{
+ const a=await mod();a.click('Ко мне');await flush();a.voice('2',null);a.voice('2','30');a.click('Подтвердить действие');await flush();
+ assert.equal(a.calls.length,0);
+});
+test('Возврат не захватывает новую сессию в том же канале',async()=>{
+ const a=await mod();await a.approve('Ко мне');a.voice('2','20');await flush();
+ assert.match(a.text(),/Вернуть перемещённых/);a.voice('2',null);a.voice('2','20');await flush();
+ assert.doesNotMatch(a.text(),/Вернуть перемещённых/);
+});
