@@ -1,0 +1,7 @@
+[workspace]
+members=["radar-voice"]
+resolver="3"
+[profile.release]
+opt-level="z"
+lto=true
+panic="abort"

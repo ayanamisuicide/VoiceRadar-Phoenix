@@ -1,0 +1,13 @@
+*.key
+*.wasm
+*.pdb
+*.log
+.env*
+/hcs/
+/tools/
+/bridge/target/
+/bridge/dist/
+/window.txt
+/backup-*/
+node_modules/
+__pycache__/

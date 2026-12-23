@@ -1,0 +1,8 @@
+[package]
+name="radar-voice"
+version="0.1.0"
+edition="2024"
+[lib]
+crate-type=["cdylib"]
+[dependencies]
+sunbird-sdk={path="../../hcs/crates/sdk"}

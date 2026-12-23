@@ -19,6 +19,21 @@ static class WindowTest {
             Expect(read(head+"\r\n"+body.Substring(0,6))==null);
             Expect(read(head+"\r\n"+body.Replace("R\t","X\t"))==null);
             Expect(delivered==1);
+            Func<string,string> post=data=>read(head.Substring(0,head.IndexOf("Content-Length"))+"Content-Length: "+Encoding.UTF8.GetByteCount(data)+"\r\n\r\n"+data);
+            string start="VR1\t1\nS\tV2\t1\nR\tЛена\tэфир\nW\t";
+            Expect(post(start+"=")=="FULL");
+            Expect(post(start.Replace("R\t","X\t")+"{}")==null);
+            Expect(post(start+"=")=="FULL");
+            Expect(post(start+"{}")=="OK2");
+            server.Queue("action:1");
+            Expect(post(start+"=")=="OK action%3A1");
+            Expect(post(start+"=")=="OK2");
+            server.Background=true;
+            Expect(post(start+"=")=="OK2");
+            Expect(post(start.Replace("V2\t1","V2\tB")+"=")=="HIDDEN");
+            server.Background=false;
+            server.Expire();
+            Expect(post(start+"=")=="FULL");
         }
         using(var wav=typeof(RadarWindow).Assembly.GetManifestResourceStream("Chime.wav")){
             Expect(wav!=null && wav.Length>44);

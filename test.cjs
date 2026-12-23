@@ -1,36 +1,39 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const source=require('fs').readFileSync(__dirname+'/VoiceRadar.js','utf8');
+const source=require('fs').readFileSync(__dirname+'/VoiceRadar.js','utf8').replaceAll('\r\n','\n').replace('__LOCAL_WINDOW_KEY__','A'.repeat(32)+'B'.repeat(32));
 async function boot(storage={}, missing=false,config={}) {
-  let now=1700000000000, panel, show, change, unload;
+  let now=1700000000000, change, unload;
   const events={}, alerts=[],links=[],copies=[];let menu,tick,channelMenu,profileTab;
-  const bindings=new Set();
-  function register(o,global) {
-    if(global && config.deny) throw Error("unsupported");
-    const binding={...o,global};
-    bindings.add(binding);show=o.run;
-    return ()=>bindings.delete(binding);
-  }
   const phoenix={
     platform:"windows",fetch:config.fetch,here:config.here,
     gateway:new Proxy({},{get:(_,k)=>missing && k==='voiceStateUpdate'?undefined:k}),
     storage:{delete:k=>delete storage[k],set:(k,v)=>storage[k]=structuredClone(v),get:k=>structuredClone(storage[k])},
     on:(k,fn)=>events[k]=fn,onAccountSwitch:f=>change=f,onUnload:f=>unload=f,
-    sleep:n=>n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;}),
+    sleep:n=>n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
     discord:{patch:config.patch,get:config.get,voice:config.voice,me:config.me || (async()=>({id:'1'}))},
     stores:{sql:config.sql || (async()=>[{k:'0010:0020',name:'Общий'}])},
-    ui:{addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{if(o.target==="channel")channelMenu=o;else menu=o;return ()=>{};},addShortcut:o=>register(o,false),addGlobalShortcut:o=>register(o,true),
-      addUserPanel:()=>Object.assign(()=>{},{update(){}}),
-      showFloatingPanel:o=>{panel=o;return {setHeader:header=>panel.header=header,update:v=>panel={...panel,...v}, close:()=>panel=null};}}
+    ui:{addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{if(o.target==="channel")channelMenu=o;else menu=o;return ()=>{};},}
   };
-  vm.runInNewContext(config.source || source,{phoenix,Date:class extends Date {static now(){return now;}}});
+  // Inspect the view model without creating a Discord panel.
+  const instrumented=(config.source||source).replace("  void start();\n})();",
+    "  p.readView=view; p.invoke=(fn,...args)=>{webAction=true;try{fn(...args)}finally{webAction=false}}; void start();\n})();");
+  vm.runInNewContext(instrumented,{phoenix,Date:class extends Date {static now(){return now;}}});
   await new Promise(setImmediate);
-  show();
+  function screen(){
+    const model=phoenix.readView();
+    for(const section of model.sections)for(const button of section.buttons||[]){
+      const fn=button.onPress;button.onPress=()=>phoenix.invoke(fn);
+    }
+    for(const section of model.sections)for(const key of ['onChange','onToggle','onInput']){
+      const fn=section[key];if(fn)section[key]=v=>phoenix.invoke(fn,v);
+    }
+    return model;
+  }
   const voice=(id,c='20',extra={})=>events.voiceStateUpdate({user_id:id,channel_id:c,guild_id:'10',...extra});
-  return {profile:(id,currentUserId="1")=>profileTab.render({userId:id,currentUserId}),channelMenu,links,copies,tick:()=>tick(),events,alerts,menu,storage,voice,change,unload,bindings,show:()=>show(),add:t=>now+=t,
-    move:(x,y)=>panel.onMove(x,y),text:()=>JSON.stringify(panel),sections:()=>panel.sections,
-    click:label=>panel.sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress()};
+  return {profile:(id,currentUserId="1")=>profileTab.render({userId:id,currentUserId}),channelMenu,links,copies,tick:()=>tick(),events,alerts,menu,storage,voice,change,unload,add:t=>now+=t,
+    text:()=>JSON.stringify(screen()),sections:()=>screen().sections,
+    click:label=>screen().sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress()};
 }
 const flush=()=>new Promise(setImmediate);
 test('Люди вне общего звонка не попадают в журнал. Повторы и mute не удваивают время',async()=>{
@@ -136,12 +139,9 @@ test('Тихий контакт сохраняет записи из ленты 
  assert.ok(!a.storage.radar_1.log.some(e=>e.id==='2'));
  assert.deepEqual(a.storage.history_1_2,[old]);
 });
-test('Клавиша и положение панели записываются отдельно для аккаунта',async()=>{
- const a=await boot();a.click('Сервис');await flush();
- a.sections().find(s=>s.type==='select').onChange('5');await flush();
- a.move(42,57);a.show();a.show();assert.equal(JSON.parse(a.text()).x,42);assert.equal(JSON.parse(a.text()).y,57);
- assert.equal(a.storage.radar_1.key,'5');assert.match(a.text(),/Alt\+5/);
- a.change('9');await flush();a.click('Сервис');await flush();assert.match(a.text(),/Alt\+2/);
+test('Старое сочетание и сохранённая позиция не открывают панель Discord',async()=>{
+ const a=await boot({radar_1:{key:'5',ctrlShift:true,globalKey:true,pos:{x:1,y:2},people:{},log:[]}});
+ a.click('Сервис');await flush();assert.match(a.text(),/Alt\+2/);assert.doesNotMatch(a.text(),/Ctrl\+Shift|Ширина панели/);
 });
 test('Невалидная база не перезаписывается',async()=>{
  const a=await boot({radar_1:{people:5,log:null}});
@@ -255,8 +255,16 @@ test('В ленте и личном журнале можно отделить �
  }
 });
 test('Карточки, значки в шапке и снятие отметки через минуту',async()=>{
- const a=await boot();a.voice('1');a.voice('2','20',{self_stream:true});await flush();
- a.click('Закрепить');await flush();assert.match(a.text(),/В голосе 1\/1/);assert.match(a.text(),/★ 1/);
+ let model;
+ const a=await boot({},false,{fetch:async(url,opt)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   model=JSON.parse(opt.body.split('\n').at(-1).slice(2)).model;
+   return {ok:true,text:()=>'OK'};
+ }});
+ a.voice('1');a.voice('2','20',{self_stream:true});await flush();
+ a.click('Закрепить');await flush();a.tick();await flush();
+ assert.deepEqual([model.online,model.count,model.pins],[1,1,1]);
+ assert.equal(model.sections.find(x=>x.type==='person').mark,'↗ вход');
  assert.match(a.text(),/LIVE/);assert.match(a.text(),/↗ вход/);
  a.add(3200);a.voice('2',null);await flush();
  assert.match(a.text(),/↘ выход/);assert.match(a.text(),/Вместе 0:00:03/);
@@ -266,12 +274,12 @@ test('Карточки, значки в шапке и снятие отметк�
 test('Оформление сохраняется, сброс не стирает историю',async()=>{
  const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Сервис');await flush();
  const option=name=>a.sections().find(s=>s.title===name);
- option('Ширина панели').onChange('680');option('Карточек на странице').onChange('4');
+ option('Карточек на странице').onChange('4');
  option('Компактные карточки').onToggle(true);await flush();
- const b=await boot(a.storage);assert.equal(JSON.parse(b.text()).width,680);
+ const b=await boot(a.storage);assert.equal(a.storage.radar_1.rows,4);
  assert.doesNotMatch(b.text(),/Вместе 0:/);
  b.click('Сервис');await flush();b.click('Сбросить оформление');await flush();
- b.click('Недавние');await flush();assert.equal(JSON.parse(b.text()).width,480);assert.match(b.text(),/Вместе 0:/);
+ b.click('Недавние');await flush();assert.equal(b.storage.radar_1.rows,undefined);assert.match(b.text(),/Вместе 0:/);
 });
 test('Ручной порядок закреплений при одинаковых датах сохраняется после перезапуска',async()=>{
  const a=await boot();a.menu.onPress({id:'2'});a.menu.onPress({id:'3'});await flush();
@@ -301,32 +309,25 @@ test('Приоритет голосовых в недавних не меняе�
  a.click('Сервис');await flush();a.sections().find(s=>s.title?.startsWith('Сначала в голосе')).onToggle(true);
  a.click('Недавние');await flush();assert.ok(a.text().indexOf('Ира')<a.text().indexOf('Ева'));
 });
-test('Global — по умолчанию локальная клавиша, смена режимов без дублирования',async()=>{
- const a=await boot({},false,{});
- const current=()=>[...a.bindings][0];
- const first=current();
- assert.equal(a.bindings.size,1);assert.equal(first.global,false);
- a.click('Сервис');await flush();
- const option=t=>a.sections().find(s=>s.title===t);
- option('Глобальная клавиша Windows').onToggle(true);await flush();
- assert.equal(a.bindings.size,1);assert.equal(current().global,true);
- first.run();assert.match(a.text(),/глобально в Windows/);
- option('Использовать Ctrl+Shift вместо Alt').onToggle(true);await flush();
- assert.equal(current().alt,false);assert.equal(current().ctrl,true);assert.equal(current().shift,true);
- a.change('9');await flush();assert.equal(current().global,false);
- a.change('1');await flush();assert.equal(current().global,true);
- a.unload();assert.equal(a.bindings.size,0);
+test('Плагин не создаёт панели и не регистрирует конкурирующие клавиши',()=>{
+ assert.doesNotMatch(source,/showFloatingPanel|addUserPanel|addGlobalShortcut|addShortcut|global-shortcuts/);
 });
-test('Global — при отказе регистрации остаётся локальное сочетание',async()=>{
- const a=await boot({},false,{deny:true});a.click('Сервис');await flush();
- a.sections().find(s=>s.title==='Глобальная клавиша Windows').onToggle(true);await flush();
- assert.equal(a.bindings.size,1);assert.equal([...a.bindings][0].global,false);
- assert.match(a.text(),/Выбрано локальное/);assert.equal(a.storage.radar_1.globalKey,false);
+test('Открытие из контекстного меню передаёт запрос в WebView',async()=>{
+ let model;
+ const a=await boot({},false,{fetch:async(url,opt)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   model=JSON.parse(opt.body.split('\n').at(-1).slice(2)).model;
+   return {ok:true,text:()=>'OK'};
+ }});
+ a.voice('1');a.voice('2');await flush();a.tick();await flush();
+ assert.equal(model.wake,0);a.menu.onPress({userId:'2'});await flush();
+ assert.ok(model.wake);assert.equal(model.tab,1);
 });
-test('Единая сборка без глобальной клавиши на неподдерживаемом клиенте',async()=>{
- const a=await boot({radar_1:{globalKey:true,people:{},log:[]}},false,{deny:true});
- assert.equal([...a.bindings][0].global,false);
- assert.match(source,/^\/\/ @permissions .*discord-write global-shortcuts/m);
+test('Окно отключено в настройках аккаунта до явного включения',async()=>{
+ let requests=0;
+ const a=await boot({radar_1:{people:{},log:[],windowOff:true}},false,{fetch:async()=>{requests++;throw Error()}});
+ a.tick();await flush();assert.equal(requests,0);
+ a.click('Сервис');await flush();a.click('Включить окно');await flush();assert.equal(requests,1);
 });
 test('Диагностика содержит агрегированные счётчики без идентификаторов и имён',async()=>{
  const a=await boot();
@@ -544,34 +545,33 @@ test('Отмена и смена аккаунта останавливают п�
  a.voice('3','30');await flush();await a.approve('Всех ко мне');stop(a);resume();await flush();assert.equal(a.calls.length,1);
  }
 });
-async function connectWindow(a,code){
- a.click('Сервис');await flush();
- a.sections().find(s=>s.title==='Код из окна Windows').onInput(code);
- a.click('Подключить окно');await flush();
+async function connectWindow(a){
+ a.click('Сервис');await flush();a.tick();await flush();
 }
-test('Окно только после сопряжения. В памяти нет постоянного кода. Смена аккаунта разрывает связь',async()=>{
+test('Автоподключение без ввода, отключение и повторное включение',async()=>{
  const requests=[];
  const a=await boot({},false,{fetch:async(url,options)=>{
   requests.push({url,options});
-  return {ok:true,text:()=>url.endsWith('/pair')?'VR1 DEF456':'OK'};
+  return {ok:true,text:()=>url.endsWith('/pair')?'VR1 '+'B'.repeat(32):'OK'};
  }});
  a.voice('1');a.voice('2','20',{member:{nick:'Саша\nR\tX'}});await flush();assert.equal(requests.length,0);
- await connectWindow(a,'ABC123DEF456');
- assert.equal(requests.length,2);assert.equal(requests[0].options.headers['X-VoiceRadar'],'ABC123');
+ await connectWindow(a);
+ assert.equal(requests.length,2);assert.equal(requests[0].options.headers['X-VoiceRadar'],'A'.repeat(32));
  assert.equal(requests[1].url,'http://127.0.0.1:41827/view');
  assert.match(requests[1].options.body,/Саша R X/);assert.equal(requests[1].options.redirectHosts.length,0);
- assert.doesNotMatch(JSON.stringify(a.storage),/ABC123/);
- a.change('9');a.tick();await flush();assert.equal(requests.length,2);
+ assert.doesNotMatch(JSON.stringify(a.storage),/A{32}/);
+ a.click('Отключить окно');a.tick();await flush();assert.equal(requests.length,2);
+ a.click('Включить окно');await flush();assert.equal(requests.length,4);
 });
 test('Ошибочный код и запоздалый ответ окна не раскрывают данные',async()=>{
  for(const change of [false,true]){
  let done;let n=0;
  const a=await boot({},false,{fetch:()=>{n++;return new Promise(r=>done=r)}});
- await connectWindow(a,'ABC123DEF456');if(change)a.change('9');
- done({ok:true,text:()=>change?'VR1 DEF456':'WRONG'});await flush();assert.equal(n,1);
+ await connectWindow(a);if(change)a.change('9');
+ done({ok:true,text:()=>change?'VR1 '+'B'.repeat(32):'WRONG'});await flush();assert.equal(n,1);
  }
 });
-test('Проверка с запущенным окном Windows',{skip:!process.env.VR_WINDOW_CODE},async()=>{
+test('Проверка с запущенным окном Windows',{skip:!process.env.VR_TEST_WINDOW},async()=>{
  const a=await boot({},false,{fetch:async(url,options)=>{
     const result=await fetch(url,{...options,redirect:'error'});
     const text=await result.text();return {ok:result.ok,text:()=>text};
@@ -582,7 +582,7 @@ test('Проверка с запущенным окном Windows',{skip:!proces
    a.voice(id,'20',{member:{nick:name},self_stream:id==='3',self_video:id==='4',self_mute:id==='5'});
  a.voice('6','30');await flush();
  a.click('Закрепить');await flush();
- await connectWindow(a,process.env.VR_WINDOW_CODE);
+ await connectWindow(a);
  for(let i=0;i<40&&!a.text().includes('Окно подключено');i++) await new Promise(r=>setTimeout(r,50));
  assert.match(a.text(),/Окно подключено/);
 });
@@ -635,4 +635,215 @@ test('Возврат не захватывает новую сессию в то
  const a=await mod();await a.approve('Ко мне');a.voice('2','20');await flush();
  assert.match(a.text(),/Вернуть перемещённых/);a.voice('2',null);a.voice('2','20');await flush();
  assert.doesNotMatch(a.text(),/Вернуть перемещённых/);
+});
+test('WebView2: кнопки, повтор команды, фильтр, поиск и профиль',async()=>{
+ let packet,command;
+ const a=await boot({},false,{fetch:async(url,options)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   packet=JSON.parse(options.body.split('\n').at(-1).slice(2));
+   const reply=command?'OK '+encodeURIComponent(JSON.stringify(command)):'OK';command=null;
+   return {ok:true,text:()=>reply};
+ }});
+ a.voice('1');a.voice('2','20',{member:{nick:'Аня'}});await flush();
+ const poll=async c=>{command=c;a.tick();await flush()};
+ await poll();
+ const find=type=>packet.model.sections.find(s=>s.type===type);
+ const click=label=>packet.model.sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress;
+ const pin={rev:packet.rev,id:click('Закрепить')};
+ await poll(pin);await poll(pin);assert.ok(find('person').pinned);
+ await poll({rev:packet.rev,id:click('Уведомлять')});assert.ok(Number.isInteger(click('Уведомления ✓')));
+ await poll({rev:packet.rev,id:find('switch').onToggle,value:true});assert.ok(find('switch').value);
+ await poll({rev:packet.rev,id:find('field').onInput,value:'нет совпадений'});assert.equal(find('person'),undefined);
+ await poll({rev:packet.rev,id:find('field').onInput,value:''});
+ await poll({rev:packet.rev,id:find('person').profile.onPress});assert.equal(find('entry').title,'Аня');
+ await poll({rev:packet.rev,id:packet.model.nav[3].onPress});assert.equal(packet.model.tab,3);
+ const select=find('select');await poll({rev:packet.rev,id:select.onChange,value:'25'});assert.equal(find('select').value,'25');
+});
+test('WebView2 управляет звонком с закрытой панелью Phoenix',async()=>{
+ const calls=[];let packet,command;
+ const a=await boot({},false,{voice:async v=>calls.push(v),here:()=>({userId:'1'}),fetch:async(url,options)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   packet=JSON.parse(options.body.split('\n').at(-1).slice(2));
+   const reply=command?'OK '+encodeURIComponent(JSON.stringify(command)):'OK';command=null;
+   return {ok:true,text:()=>reply};
+ }});
+ a.voice('1','20',{self_mute:false,self_deaf:false});await flush();
+ async function poll(id,value){if(id!=null)command={rev:packet.rev,id,value};a.tick();await flush()}
+ await poll();await poll(packet.model.nav[3].onPress);
+ await poll(packet.model.sections.find(s=>s.title==='Кнопки управления моим звонком').onToggle,true);
+ await poll(packet.model.nav[4].onPress);
+ await poll(packet.model.sections.flatMap(s=>s.buttons||[]).find(b=>b.label==='Выкл. микрофон').onPress);
+ assert.deepEqual(calls,['toggleMute']);
+});
+async function webFixture(config={}){
+ let packet,cmd;
+ const a=await boot({},false,{...config,fetch:async(url,opt)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   packet=JSON.parse(opt.body.split('\n').at(-1).slice(2));
+   const reply=cmd?'OK '+encodeURIComponent(JSON.stringify(cmd)):'OK';cmd=null;
+   return {ok:true,text:()=>reply};
+ }});
+ a.voice('1','20',{self_mute:false});a.voice('2','20',{member:{nick:'Анна'}});await flush();
+ const poll=async(id,value)=>{if(id!==undefined){assert.ok(Number.isInteger(id));cmd={rev:packet.rev,id,value}}a.tick();await flush()};
+ await poll();
+ return {...a,poll,model:()=>packet.model,section:t=>packet.model.sections.find(v=>v.type===t)};
+}
+test('Меню участника и боковая колонка выполняют одинаковые действия',async()=>{
+ const a=await webFixture();
+ const find=label=>a.model().users[0].menu.find(b=>b.label===label);
+ assert.equal(find('Мут сервера'),undefined);
+ await a.poll(find('Закрепить').onPress);
+ assert.equal(a.model().pins,1);
+ await a.poll(find('Уведомлять').onPress);
+ assert.ok(find('Уведомления ✓'));
+ await a.poll(find('История').onPress);
+ assert.ok(a.model().history);
+ assert.ok(a.model().sections.some(v=>v.timeline?.[0].now.length===2));
+});
+test('Кадр по наведению кэшируется без всплывающего баннера',async()=>{
+ let n=0;const a=await webFixture({get:async()=>{n++;return frameResponse}});
+ a.voice('2','20',{self_stream:true});await a.poll();
+ await a.poll(a.section('person').hover.onPress);await a.poll();
+ assert.equal(a.section('person').thumbnail,frameURL);assert.equal(n,1);
+ assert.ok(!a.alerts.some(x=>x.image===frameURL));
+});
+test('Расширенный поиск сохраняет введённый фильтр',async()=>{
+ const a=await webFixture();
+ await a.poll(a.section('field').onInput,'Анна');await a.poll(a.model().wide.onPress);
+ assert.equal(a.model().tab,5);assert.equal(a.section('field').value,'Анна');
+});
+test('Ссылка профиля принимает HTTPS и открывается только по кнопке',async()=>{
+ const a=await webFixture();
+ await a.poll(a.model().nav[3].onPress);
+ await a.poll(a.section('lookup').onInput,'file:///tmp/{id}');
+ assert.equal(a.section('lookup').value,'');
+ await a.poll(a.section('lookup').onInput,'https://example.org/user/{id}');
+ assert.equal(a.links.length,0);
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='Открыть example.org').onPress);
+ assert.deepEqual(a.links,['https://example.org/user/2']);
+});
+test('Ожидание с человеком ставит фокус и следует за его каналом',async()=>{
+ const a=await webFixture();
+ a.events.channelUpdate({id:'30',type:2,user_limit:1});a.events.channelUpdate({id:'40',type:2,user_limit:1});
+ a.voice('2','30');await a.poll();
+ const wait=a.section('person').menu.find(b=>b.label.startsWith('Ждать с'));
+ await a.poll(wait.onPress);assert.equal(a.storage.radar_1.focus,'2');
+ a.voice('2','40');await a.poll();assert.match(a.text(),/Жду место.*40/);
+});
+test('Автопереход с выключением микрофона требует подтверждения Phoenix',async()=>{
+ for(const confirm of [true,false]){
+  const actions=[];const a=await mod({voice:async v=>{actions.push(v);if(confirm)a.voice('1','20',{self_mute:true})}});
+  a.voice('1','20',{self_mute:false});a.click('Сервис');
+  a.sections().find(s=>s.title==='Выключать микрофон перед автопереходом').onToggle(true);a.click('В голосе');
+  await a.approve('Следовать');await flush();
+  assert.deepEqual(actions,['toggleMute']);assert.equal(a.calls.length,confirm?1:0);
+ }
+});
+test('Меню модерации требует подтверждения и проверяет права сервера',async()=>{
+ const requests=[];
+ const a=await webFixture({here:()=>({userId:'1'}),sql:async q=>q.includes('FROM guilds')?[{v:JSON.stringify({owner_id:'1'})}]:[],patch:async (url,body)=>{requests.push([url,body.mute]);return {ok:true}}});
+ await a.poll(a.model().nav[3].onPress);
+ await a.poll(a.model().sections.find(s=>s.title==='Модерация на эту сессию').onToggle,true);
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='Мут сервера').onPress);
+ assert.equal(requests.length,0);assert.ok(a.model().confirming);
+ await a.poll(a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label==='Подтвердить действие').onPress);
+ assert.deepEqual(requests,[['/guilds/10/members/2',true]]);
+});
+test('Неизвестный момент смены канала помечается интервалом при синхронизации',async()=>{
+ const a=await boot({radar_1:{people:{'2':{name:'Анна',total:0,observed:{channel:'11',place:'Старый',at:1699999900000}}},log:[],details:true}});
+ a.events.readySupplemental({guilds:[{id:'10',voice_states:[{user_id:'2',channel_id:'20'}]}]});
+ await flush();const gap=a.storage.history_1_2.find(e=>e.kind==='gap');
+ assert.match(gap.text,/Старый → .* · \? /);assert.equal(a.alerts.length,0);
+});
+test('Следование делает паузу в соответствии с настройкой',async()=>{
+ const a=await mod();a.click('Сервис');
+ a.sections().find(s=>s.title==='Интервал следования').onChange('60');a.click('В голосе');
+ await a.approve('Следовать');a.voice('1','30');a.add(5000);a.voice('2','40');await flush();assert.equal(a.calls.length,1);
+ a.add(56000);a.tick();await flush();assert.equal(a.calls.length,2);
+});
+test('Профиль, история и отдельное окно сохраняют одного участника',async()=>{
+ const a=await webFixture();
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='В отдельном окне').onPress);
+ assert.equal(a.model().pop.id,'2');assert.equal(a.model().popKind,'profile');
+ assert.equal(a.model().pop.meetings,1);assert.equal(a.model().pop.lines[0].kind,'meeting');
+ await a.poll(a.model().pop.menu.find(b=>b.label==='История').onPress);
+ assert.equal(a.model().facts.id,a.model().pop.id);
+ assert.ok(a.model().health.length>=18);
+ await a.poll(a.model().healthActions[0].onPress);assert.ok(a.copies.length);
+ await a.poll(a.model().healthActions[1].onPress);assert.ok(a.model().health.length);
+});
+test('Встроенный браузер получает настроенную ссылку без внешнего открытия',async()=>{
+ const a=await webFixture();
+ await a.poll(a.model().nav[3].onPress);
+ await a.poll(a.section('lookup').onInput,'https://radar.invalid/profile/{id}');
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='Во встроенном браузере').onPress);
+ assert.equal(a.model().popKind,'browser');assert.equal(a.model().pop.href,'https://radar.invalid/profile/2');
+ assert.equal(a.links.length,0);a.change('3');await a.poll();
+ assert.equal(a.model().pop,null);assert.equal(a.model().notices.length,0);
+});
+test('Уведомления открывают историю и удаляются отдельно от журнала',async()=>{
+ const a=await webFixture();
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='Уведомлять').onPress);
+ a.voice('2','30');await a.poll();assert.ok(a.model().notices.length);
+ await a.poll(a.model().notices[0].open.onPress);assert.equal(a.model().facts.id,'2');
+ const size=a.model().facts.size;await a.poll(a.model().clearAlerts.onPress);
+ assert.equal(a.model().notices.length,0);assert.equal(a.model().facts.size,size);
+ await a.poll(a.model().clearRadar.onPress);assert.ok(a.model().clearing);
+ assert.ok(a.model().count);await a.poll(a.model().nav[0].onPress);assert.ok(a.model().count);
+});
+test('Передача изменений, запрос полного состояния после потери связи',async()=>{
+ const bodies=[];let next='OK2',loop;
+ const a=await boot({},false,{loop:f=>loop=f,fetch:async(url,opt)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   bodies.push(opt.body);return {ok:true,text:()=>next};
+ }});
+ a.voice('1');a.voice('2');a.tick();await flush();
+ const pulse=async()=>{a.add(300);loop();await flush()};
+ await pulse();await pulse();
+ assert.ok(bodies.at(-1).endsWith('W\t='));assert.ok(bodies.at(-1).length<40);
+ next='FULL';await pulse();next='OK2';await pulse();assert.match(bodies.at(-1),/sections/);
+ a.voice('3');await flush();await pulse();assert.match(bodies.at(-1),/"count":2/);
+});
+test('Все элементы управления на шести вкладках передают типизированные команды',async()=>{
+ const a=await webFixture({get:async()=>frameResponse});
+ let found=0;
+ function check(o){
+   if(!o || typeof o!=='object')return;
+   for(const [k,v] of Object.entries(o)){
+     if(['onPress','onInput','onChange','onToggle','onDrop'].includes(k)){
+       assert.ok(Number.isInteger(v)&&v>=0,k);found++;
+     }else check(v);
+   }
+ }
+ for(const i of [1,2,3,4,5,0]){
+   await a.poll(a.model().nav[i].onPress);assert.equal(a.model().tab,i);check(a.model());
+ }
+ assert.ok(found>120);
+});
+test('Сервис: все переключатели и списки, сохранение, возврат к исходным значениям',async()=>{
+ const a=await webFixture();await a.poll(a.model().nav[3].onPress);
+ const original=a.model().sections.filter(s=>['switch','select'].includes(s.type));
+ for(const item of original){
+   const get=()=>a.model().sections.find(x=>x.title===item.title);
+   const v=item.type==='switch'?!item.value:item.options.map(o=>o.value??o).find(k=>k!==item.value);
+   await a.poll(get().onToggle??get().onChange,v);
+   assert.equal(get().value,v,item.title);
+   await a.poll(get().onToggle??get().onChange,item.value);
+   assert.equal(get().value,item.value,item.title);
+ }
+ assert.ok(original.length>=15);
+});
+test('Скрытый радар отправляет только сигнал связи и обновляет список при возврате',async()=>{
+ const bodies=[];let next='OK2',loop;
+ const a=await boot({},false,{loop:f=>loop=f,fetch:async(url,opt)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   bodies.push(opt.body);return {ok:true,text:()=>next};
+ }});
+ a.voice('1');a.voice('2');a.tick();await flush();
+ const pulse=async()=>{a.add(1000);loop();await flush()};
+ next='HIDDEN';await pulse();bodies.length=0;
+ for(let i=0;i<15;i++){a.voice(String(i+3));await flush();await pulse()}
+ assert.equal(bodies.length,15);
+ assert.ok(bodies.every(b=>b.endsWith('W\t=')&&b.length<40));
+ next='OK2';await pulse();await pulse();assert.match(bodies.at(-1),/"count":16/);
 });

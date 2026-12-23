@@ -1,0 +1,698 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; img-src https://cdn.discordapp.com https://media.discordapp.net https://*.discordapp.net data:">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5e6f4;background:radial-gradient(ellipse at 4% 0,#12132b,transparent 52%),#08090d;font:14px "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column;color-scheme:dark;--dim:#989ab7;--line:#ffffff12;--brand:#6766fa}
+header,footer,.row,.person,.group,.tools,.id,.slot{display:flex;align-items:center;gap:8px}header{padding:21px 23px 15px;gap:14px}h1{font-size:21px;margin:0 0 2px;font-weight:750;letter-spacing:-.7px}small,.dim{font-size:12px;color:var(--dim)}.logo{width:46px;height:46px;background:linear-gradient(140deg,#5357ec,#8765ff);border-radius:14px;box-shadow:0 5px 25px #5954ff50;display:grid;place-items:center}.grow{flex:1;min-width:0}.status{border:1px solid #22725060;background:#0e211b;color:#60daa3;padding:6px 12px;border-radius:20px;font-size:12px}
+button,input,select{font:600 13px "Segoe UI";color:inherit;border:1px solid transparent;background:#1c1d26;padding:8px 12px;border-radius:9px;min-width:0}button,select{cursor:pointer}button{transition:background .15s,color .15s}button:hover{background:#303147;color:white}button:active{transform:translateY(1px)}button.on{background:#5658e6;color:white}button svg{display:block;width:17px;height:17px}button.ico{padding:9px;color:#c5c6db}button.ico.on{color:white}button:focus-visible,input:focus,select:focus{outline:2px solid #787aff}input,select{background:#0b0c13;border-color:#ffffff18;padding:11px 14px}input{flex:1;font-weight:400;min-width:154px}select{max-width:60%}
+.tools{padding:0 23px 14px;flex-wrap:wrap}.group{background:#181923;border-radius:11px;padding:4px;gap:2px;flex-wrap:wrap}.group button{background:transparent;color:var(--dim);padding:7px 10px}.group button.on{background:#0c0d15;color:white;box-shadow:0 1px 5px #0003}.group button:hover{color:white}.count{margin-left:7px;background:#303141;padding:1px 7px;border-radius:10px;font-size:11px}.green{background:#207354}
+main{display:flex;min-height:0;flex:1;padding:0 15px 0 23px;gap:14px}article,aside{overflow:auto;scrollbar-color:#333546 transparent;scrollbar-width:thin;padding:0 7px 16px 0;overflow-anchor:none}article{flex:1;min-width:0}aside{width:245px}aside:empty{display:none}.box,.person,.slot{background:#101117;border:1px solid var(--line);border-radius:13px;margin:0 0 7px;padding:14px 16px;overflow-wrap:anywhere}.person{gap:13px;min-height:87px;position:relative;overflow:hidden}.person.here{background:linear-gradient(100deg,#181932,#101117 63%)}.here:before{content:"";position:absolute;background:var(--brand);left:0;top:15%;bottom:15%;width:3px;border-radius:6px}.person:hover,.box:hover{border-color:#ffffff24}.ava{width:43px;height:43px;flex:none;display:grid;place-items:center;border-radius:50%;background:#343564;color:#dadaff;font-size:18px;font-weight:bold;overflow:hidden;padding:0}.ava img{width:100%;height:100%;object-fit:cover}.name{padding:0;background:none;font-size:16px;text-align:left;overflow-wrap:anywhere}.tag{border-radius:5px;font:bold 10px "Segoe UI";background:#565bf2;color:white;padding:2px 6px}.live{background:#da3b50}.place{font-size:13px;color:#60d7a4;margin:4px 0}.person .group{background:#20212a}.id,.row{flex-wrap:wrap}.row{margin:6px 0 13px}.box .row{margin:10px 0 0}.box b{font-size:15px}.desc{white-space:pre-line;color:#abacc6;line-height:1.55;margin-top:5px;font-size:13px}.slot{justify-content:space-between;padding:11px 14px}.switch{width:38px;border-radius:16px;padding:3px;flex:none}.switch:before{content:"";display:block;width:14px;height:14px;background:white;border-radius:50%}.switch.on:before{margin-left:auto}.danger{color:#ff808e;border-color:#892f49}.friend{width:100%;text-align:left;display:flex;align-items:center;gap:9px;background:none;margin-top:6px;padding:9px 3px}.friend .ava{width:32px;height:32px;font-size:14px}footer{background:#0c0d14;border-top:1px solid var(--line);padding:12px 22px;flex-wrap:wrap}footer button{font-size:12px}kbd{color:#b4b6e1;background:#242532;padding:4px 7px;border-radius:5px}
+dialog{background:#12131f;border:1px solid #35364b;border-radius:16px;color:inherit;width:400px;max-width:94%;padding:20px}dialog::backdrop{background:#030409a8}#toast{position:fixed;bottom:70px;right:22px;max-width:380px;background:#252640;padding:16px;border:1px solid #46476b;border-radius:14px;white-space:pre-line;pointer-events:none}img.preview{max-width:100%;border-radius:12px}#toast:empty{display:none}
+@media(max-width:1020px){aside{display:none}.person{flex-wrap:wrap}.person .grow{min-width:170px}.tools,header,footer{padding-left:12px;padding-right:12px}main{padding-left:12px}.group button{padding:7px}.tools{gap:5px}}@media(max-width:700px){.status,footer small{display:none}.person .group{width:100%}.slot{flex-wrap:wrap}header{padding:10px}.tools{padding-bottom:8px}}
+#menu{position:fixed;z-index:20;width:250px;max-height:min(70vh,540px);overflow:auto;border:1px solid #383952;border-radius:13px;background:#171824;box-shadow:0 12px 48px #000b;padding:7px;scrollbar-width:thin}
+#menu button{display:block;width:100%;text-align:left;background:none;padding:7px 10px}#menu button:hover{background:#5658e6}#menu .danger{color:#ff979d}#menu .section{font-size:11px;color:#a6a8c8;padding:8px 10px 4px;letter-spacing:1px;border-top:1px solid #ffffff15;margin-top:3px}
+#menu b{display:block;padding:7px 10px;overflow-wrap:anywhere}
+.person .group{max-width:49%;justify-content:flex-end;flex-shrink:0}.person .group button{padding:6px}.more{white-space:nowrap;flex:none;min-width:32px;padding:4px 8px;color:#b9bade;font-weight:800}.friend .grow{overflow-wrap:anywhere}.sideActions{display:flex;flex-wrap:wrap;gap:3px;padding:0 0 10px 42px;border-bottom:1px solid var(--line)}.sideActions .ico{padding:5px}.sideActions button{font-size:11px;padding:4px 7px}.sideActions svg{width:14px;height:14px}
+.tag.live{cursor:pointer;line-height:1.3}.tag.live:hover{background:#ff6173}.device{color:#b4b6d2;font-size:12px}
+#hoverFrame{position:fixed;z-index:15;max-width:min(360px,85vw);padding:6px;border-radius:14px;background:#1a1b29;border:1px solid #474868;box-shadow:0 18px 36px #0009;pointer-events:none}
+#hoverFrame:empty{display:none}#hoverFrame img{display:block;max-height:210px}
+#light{width:min(1100px,94vw);padding:10px;text-align:center}#light img{max-height:82vh;object-fit:contain;display:block;margin:auto}img.preview{cursor:zoom-in}
+.line{position:relative;padding:4px 6px 12px 20px;margin:6px 0 0 6px;border-left:2px solid #5456be}.line:before{content:'';position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:#7475ff;box-shadow:0 0 0 4px #242542}.line.gap{border-left-style:dashed;border-color:#898ba9}.line.gap:before{background:#9496b5}.line.join:before,.line.meeting:before{background:#50d598}.line.leave:before,.line.end:before{background:#ec6c80}.line time{font-size:12px;font-variant-numeric:tabular-nums;color:#aaaaff}.line summary{cursor:pointer;font-size:12px;color:#a2a3c4;padding-top:5px}.line button{padding:4px 8px;margin:4px 3px 0 0}.line details{white-space:pre-line}.timeline{margin-top:12px}.box:has(.timeline){background:linear-gradient(115deg,#161725,#0f1018)}
+#prefs{max-height:90vh;overflow:auto;scrollbar-width:thin;width:470px}#prefs h2{margin-top:0}#prefs input[type=range]{accent-color:#7b79ff;width:43%;flex:none;padding:0;min-width:80px}#prefs .slot{padding:9px 12px}.rangevalue{font-size:12px;min-width:36px;color:#a9abdf}.sideTitle{display:flex;align-items:center;justify-content:space-between}.sideTitle button{padding:5px 6px}.sideTitle .friend{flex:1;min-width:0}.sideTitle .more{font-size:11px;letter-spacing:1px}
+#toast button{pointer-events:auto}.person .group .on,.sideActions button.on{background:#5355c7;color:white}
+@media(max-width:750px){.person .group{max-width:none;justify-content:flex-start}.person{gap:7px}.tools .group button{font-size:12px}footer{gap:4px}footer button{padding:6px}header h1{font-size:17px}}
+@media(max-width:490px){.person .grow{min-width:120px}.tools .group{width:100%}.tools input{min-width:115px}header{gap:5px}.logo{width:32px;height:32px}.tools .group button{padding:5px}.box{padding:10px}main{padding-left:6px}.tools{padding-left:6px}}
+:root{--accent:#6265ff}body{background:radial-gradient(ellipse at 2% 2%,#11122a,transparent 52%),#07080c}
+header{padding:18px 22px 14px}.logo{width:44px;height:44px;border-radius:13px}.tools{gap:10px}.tools input{background:#090a11}.person{background:#0d0e14;min-height:84px;padding:12px 15px;border-radius:14px;transition:border-color .15s,background .18s}.person.here{background:linear-gradient(100deg,#181930 0,#10111c 37%,#0d0e14 78%)}.person:hover{border-color:#6365cc99}.person.here:before{width:3px;background:#6266ff}.ava{position:relative;overflow:visible}.ava img{border-radius:50%}.person.online .ava:after{content:'';position:absolute;bottom:-1px;right:-1px;width:10px;height:10px;border:3px solid #131422;border-radius:50%;background:#3bad71}
+.person .group{background:#1e1f29;gap:3px;padding:4px;max-width:none;flex-shrink:1}.person .group button{padding:7px}.person .group .on{background:#595cf4}.person .place{display:inline-block;padding:3px 9px;border-radius:7px;background:#13433675;color:#8ce4b4;font-weight:600}.person small{display:block;font-variant-numeric:tabular-nums}.person .grow{min-width:165px}.person .id{gap:6px}.name{font-size:15px}.tag{white-space:nowrap}.id .history{border:1px solid #484e94;color:#b1b8ff;background:#131526;padding:1px 9px;font-size:11px;border-radius:20px}.person .groups{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;max-width:49%}
+.ava,.name,button,select{transition:color .12s,background .12s,box-shadow .12s,transform .12s}.ava:hover{transform:scale(1.055)}button:hover{box-shadow:0 2px 6px #0002}.person .group button:hover{background:#393b50}button:active{transform:scale(.97)}
+@keyframes lift{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+@keyframes scaleIn{from{transform:scale(.98);opacity:.2}to{transform:none;opacity:1}}
+dialog[open],#menu:not([hidden]),.tooltip,#hoverFrame:not(:empty){animation:scaleIn .13s ease-out}#toast:not(:empty),.enter{animation:lift .16s ease-out}.tooltip{position:fixed;z-index:999;max-width:min(310px,80vw);border:1px solid #434659;background:#222434;box-shadow:0 7px 18px #0006;pointer-events:none;padding:7px 11px;font-size:12px;border-radius:8px;white-space:pre-line}
+#toast{max-height:70vh;overflow:auto;background:none;padding:0;border:none;pointer-events:auto;z-index:14;box-shadow:0 12px 40px #0008}#toast:empty{pointer-events:none}.alertCard{padding:16px 18px;margin:6px 0;background:#171928;border:1px solid #37395c;border-left:3px solid #7274ff;border-radius:14px}.alertCard .desc{overflow-wrap:anywhere}
+.factGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.fact,.nowChannel,.healthLine{background:#0f1018;border:1px solid #ffffff0f;border-radius:10px;padding:12px 14px;overflow-wrap:anywhere}.fact small,.factHead small,.nowChannel small,.fact strong,.nowChannel b{display:block}.fact strong,.nowChannel b{margin-top:5px}.factHead{display:flex;align-items:center;gap:14px;padding:4px 2px 15px}.factHead strong{font-size:18px;overflow-wrap:anywhere}.nowChannel{background:#101b19;border-left:3px solid #36b476;margin-bottom:12px}.nowChannel.empty{background:#11121c;border-left-color:#51556e}.facts{margin:4px 0 15px}.peer{background:#1b332f;font-size:12px;padding:4px 8px}.nowChannel .row{margin-bottom:0}
+.healthLine{margin:5px 0;padding:9px 14px}.healthLine:nth-child(3){border-left:3px solid #6f78ff}.child .tools,.child aside,.child #alerts,.child #health,.child #options,.child .status{display:none}.child article{padding-bottom:10px}.child.browser header{padding:8px 14px}.child.browser .logo,.child.browser footer{display:none}.child.browser h1{font-size:14px}.child.browser main{padding:0 12px}.browserRow{display:flex;align-items:center;gap:5px}.browserRow select{flex:1}
+.line{padding-left:22px;border-width:2px}.line:after{position:absolute;content:'⌃';top:-8px;left:-6px;color:#8e96fc}.line:first-child:after{display:none}.line.gap:after{color:#777a94}.line time{color:#9197ca}.line .desc{color:#c6c8dd}.line.join .desc,.line.meeting .desc{color:#82d8ac}.line.leave .desc,.line.end .desc{color:#fe9cac}.line:hover{background:#ffffff05}.line details[open]{padding-bottom:6px}.line details[open]>*:not(summary){animation:lift .16s ease-out}
+footer .danger{background:transparent;color:#ee8187}.pill{border:1px solid #545b8d;background:#13152b;color:#bfc3ff}.sideActions{padding-left:0;justify-content:flex-end}.switch.on:before{background:#fff}button:disabled{opacity:.55;cursor:default}
+@media(max-width:850px){.person .groups{max-width:49%}.factGrid{grid-template-columns:repeat(2,minmax(0,1fr))}header{gap:6px;padding:12px}.person .group button{padding:5px}.person .groups .group{width:auto}.tools{gap:6px}}
+@media(max-width:610px){.person .groups{max-width:100%;margin-left:auto}.person .grow{min-width:142px}.factHead{flex-wrap:wrap}.logo{display:none}header small{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}footer{padding:7px}.person .group button{padding:6px}.tools{padding-bottom:6px}#alerts,#health,#options,#min{padding:6px}.fact{padding:9px}.person{padding:10px}#prefs{padding:12px}#prefs select{max-width:54%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.child .factGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.child header{gap:14px}.child.browser header{gap:6px;padding:7px 14px}.child.browser header small{max-width:85vw}.child.browser .browserRow{flex-wrap:nowrap}.child.browser .browserRow select{min-width:120px}
+@media(max-width:550px){.child .factGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#health svg,#alerts svg{vertical-align:middle;width:17px;height:17px}#alerts{display:flex;align-items:center;gap:6px}
+.timeline .line details:hover:not([open]) .desc{display:block;color:#a6a8c8}.line.gap{border-left-style:dashed}.timeline .line{margin-top:0}.timeline .line:hover{border-radius:0 10px 10px 0}
+.person .id .history{white-space:nowrap}button[aria-busy=true]{opacity:.6}
+body:not(.child){font:12px "Segoe UI",sans-serif;background:radial-gradient(ellipse 72% 54% at 0 0,#0e1020,transparent 95%),#08080b;color:#dedee9;--dim:#8184aa;--line:#ffffff10;border:1px solid #191921;border-radius:12px;overflow:hidden}
+body:not(.child) header{padding:13px 15px 11px;gap:11px;height:59px;flex:none;user-select:none}
+body:not(.child) h1{font-size:15px;letter-spacing:-.3px;font-weight:750;margin:0;line-height:20px}
+body:not(.child) .logo{display:grid;width:33px;height:33px;border-radius:9px;cursor:pointer;background:linear-gradient(130deg,#5865f2,#7962fa);box-shadow:0 6px 15px #5865f245}
+.logo svg{width:16px;height:16px}
+#stats{font-size:10px;display:block;line-height:14px}
+body:not(.child) .status{font-size:9px;color:#44b77c;border-color:#1a3e30;background:#0c1914;padding:5px 10px;cursor:pointer;white-space:pre}
+body:not(.child) header :is(#options,#health,#alerts){display:none}
+body:not(.child) #min,.backX{background:none;color:#8083a9;font:17px Arial;width:27px;height:27px;padding:0}
+body:not(.child) #min:hover,.backX:hover{color:white;background:#252532}
+body:not(.child) .tools{padding:0 15px 10px;gap:8px;align-items:center}
+body.home .tools{flex-wrap:nowrap;height:41px;flex:none}
+body:not(.child) .tools .group{width:auto;flex-wrap:nowrap;background:#18181f;gap:0;padding:2px;height:30px;border-radius:8px}
+.tools .group button{font:500 11px "Segoe UI";color:#8588ad;padding:0 9px;height:26px;white-space:nowrap;display:flex;align-items:center;border-radius:7px}
+.tools .group button.on{background:#0f0f17;color:#e3e3ed;font-weight:600}
+.tools .group button:hover{color:white}
+.tools .count{height:14px;min-width:25px;padding:0 6px;line-height:14px;font-size:9px;font-weight:700;color:white;background:#33343f;margin-left:6px}
+.tools .count.green{background:#389b62}
+body.home .tools input{height:31px;flex:1;min-width:60px;font:11px "Segoe UI";border-radius:8px;padding:0 10px 0 27px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23787da2' fill='none' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15L22 22'/%3E%3C/svg%3E") no-repeat 9px center/11px;border-color:#ffffff10}
+.tools input::placeholder{color:#8184aa}
+body:not(.child) main{padding:0 15px;gap:0}
+body:not(.child) #list{padding:0 0 10px;scrollbar-width:thin}
+.slots{color:#797da3;font-size:9px;height:17px;line-height:12px}
+body.home aside,body.logView aside{display:none}
+body.home .person{margin:0 0 5px;padding:6px 8px 6px 10px;gap:10px;border:1px solid #1a1a22;border-radius:10px;background:#0d0d11;min-height:60px;flex-wrap:nowrap;height:60px}
+body.home .person.online{height:66px}
+body.home .person.here{background:linear-gradient(105deg,#14152b 0%,#10101b 25%,#0d0d11 65%)}
+body.home .person:hover{border-color:#37384c;background-color:#121219}
+body.home .person.here:before{width:2px;top:10px;bottom:10px;left:0;background:#5865f2}
+body.home .person .ava{width:36px;height:36px;font-size:14px}
+body.home .person .ava:after{width:8px;height:8px;border-width:2px}
+body.home .person .grow{min-width:0}
+body.home .person .id{height:17px;flex-wrap:nowrap;gap:5px}
+.person .name{font:650 13px/16px "Segoe UI";padding:0;max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.room,.lastSeen,.person .place{display:flex;align-items:center;gap:6px}
+.room{height:18px;margin:1px 0}
+.person .room .place,.previous{display:flex;align-items:center;gap:5px;margin:0;padding:0 6px;height:16px;max-width:100%;min-width:0;border-radius:5px;color:#b8c2c1;font:500 10px "Segoe UI";background:#13201e}
+.previous{padding:0;background:transparent;color:var(--dim)}
+.channelText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.place svg{width:10px;height:10px;color:#4cb97c;flex:none}
+.room .tag{font:700 8px/11px "Segoe UI";background:#5865f2;border-radius:4px;padding:0 5px;height:11px}
+.room .live{display:flex;align-items:center;gap:4px;background:#da393f;opacity:1;height:13px;flex:none;color:white}
+.lastSeen{height:16px;gap:10px}
+.lastSeen small{font-size:9px;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lastSeen .history{border:1px solid #30356a;background:#0e0e1a;border-radius:20px;color:#a6afff;font:600 9px/13px "Segoe UI";padding:0 7px;height:15px;white-space:nowrap}
+body.home .person .groups{gap:6px;flex-wrap:nowrap;max-width:none;flex:none}
+body.home .person .groups .group{height:30px;border-radius:9px;padding:2px 3px;gap:2px;width:auto;flex-wrap:nowrap;max-width:none;background:#1e1e25}
+.person .groups .ico{padding:0;border:none;width:25px;height:25px;border-radius:7px;display:grid;place-items:center;color:#c9c9d6}
+.person .groups .ico.on{background:#5865f2;color:white}
+.person .groups .ico svg{width:13px;height:13px}
+.person .groups :is([data-action^="Уведом"],[data-action$="крепить"]) svg{fill:currentColor}
+.person .groups [data-action$="крепить"] svg{transform:rotate(42deg)}
+.trash:hover{color:#ff6969!important}
+body:not(.child) footer{height:46px;flex:none;padding:0 15px;gap:8px;background:#0b0b10;flex-wrap:nowrap;border-top:1px solid #19191f}
+footer button{font-size:10px;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;padding:0 10px;height:27px;border-radius:8px;background:#1b1b22;border:1px solid #ffffff0a}
+footer button svg{width:11px;height:11px}
+footer small{font-size:9px;white-space:nowrap}
+footer kbd{font:bold 10px Consolas;background:#32323c;padding:1px 5px;border-radius:5px}
+footer .danger{font-size:10px;background:transparent;border-color:#55252c;color:#ff7373;padding:0 11px}
+.grip{position:fixed;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
+#menu{background:#13131b;border:1px solid #24242e;border-radius:9px;padding:7px 8px;min-width:224px}
+#menu button{font-size:13px;border-radius:4px;padding:7px 8px;min-height:34px;background:transparent;color:#dddde6}
+#menu button:hover{background:#252530}
+#menu .checkmark{float:right;border:1px solid #686873;height:18px;width:18px;border-radius:4px;text-align:center}
+body.logView :is(header,.tools,footer){display:none}
+body.logView main{padding:13px 17px 0;overflow:hidden}
+body.logView .facts{background:none;border:none;padding:0;margin:0}
+body.logView .factHead{height:44px;margin-bottom:12px;cursor:move}
+body.logView .factHead .ava{width:40px;height:40px}
+body.logView .factHead strong{font-size:15px}
+body.logView .factHead small,.fact small,.nowChannel small{font-size:10px}
+body.logView .nowChannel{border-radius:10px;background:#101918;border-left:2px solid #38ab67;padding:8px 14px;min-height:65px;margin:0 0 12px}
+body.logView .factGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 8px}
+body.logView .fact{background:#0d0d12;border:1px solid #1b1b24;border-radius:9px;min-height:69px;padding:8px 10px}
+body.logView .fact strong{font-size:12px}
+body.logView .filters{padding:10px 0;color:var(--dim);font-size:10px}
+body.logView .filters summary{cursor:pointer;font-weight:650}
+body.logView #list>.box:has(.timeline){background:none;border:none;padding:2px 7px;margin:0;font-size:11px}
+@media(max-width:770px){footer small{display:none}footer button{padding:0 6px}body:not(.child) footer{gap:4px}body.home .person .groups .ico{width:22px}.tools .group button{padding:0 5px}}
+@media(max-width:640px){body.home .person .groups .group:first-child,body.home .tools .count,footer .muteAuto{display:none}body.home .tools input{padding-left:6px;background:none}body.home .tools{gap:4px}body:not(.child) footer{padding:0 7px}body.home .tools{padding:0 6px 8px}body.home .tools .group button{font-size:10px}body:not(.child) main{padding:0 6px}}
+@media(max-width:490px){body.home .tools{flex-wrap:wrap;height:auto}body.home .tools input{order:3;flex:1 0 100%}body.home .person .ava{display:none}footer button svg,footer kbd{display:none}}
+.lastSeen .history{display:flex;align-items:center;gap:4px}
+.lastSeen .history svg{width:9px;height:9px}
+.room .tag.live svg{width:10px;height:10px;fill:white}
+#menu.split:not([hidden]){display:flex;align-items:flex-start;gap:3px;background:none;border:none;padding:0;width:424px;box-shadow:none;max-height:92vh}
+#menu.split>div{border:1px solid #25252f;background:#13131b;border-radius:8px;padding:7px;min-width:0}
+#menu.split .leftMenu{width:197px}
+#menu.split .rightMenu{width:224px;margin-top:45px}
+.subLabel{padding:9px 8px;background:#22222b;font-size:13px;font-weight:600;margin:6px 0;border-radius:4px}
+#menu.split button{font-weight:500;font-size:13px}
+#menu.split button[data-action="Удалить из радара"],#menu.split button[data-action="История"]{border-bottom:1px solid #ffffff15;margin-bottom:5px}
+body.logView .nowChannel .row{margin:0;gap:8px;flex-wrap:nowrap;overflow:hidden;height:17px}
+body.logView .nowChannel .peer{padding:0;font:10px "Segoe UI";background:none;color:#979fc0;white-space:nowrap;flex:none}
+body.logView .nowChannel b{font-size:12px;line-height:15px;margin:2px 0}
+body.logView .places{display:grid;gap:6px;background:#0d0d12;border:1px solid #1b1b24;border-radius:9px;min-height:70px;padding:7px 10px}
+body.logView .places small{font-size:10px}
+body.logView .filters summary{list-style:none;padding:3px 0}
+body.logView .filters{padding:9px 0 0}
+body.logView .filters input{width:100%}
+body.logView .day{font-size:10px!important;color:var(--dim)}
+body.logView .timeline .line{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:start;padding:2px 4px 3px 12px;border:0;margin:0 0 0 4px;font-size:11px}
+body.logView .timeline .line:before{width:6px;height:6px;left:-3px;top:7px;box-shadow:none}
+body.logView .line .desc,body.logView .line time{font-size:11px;margin:0;line-height:16px}
+body.logView .timeline .line details{grid-column:2;font-size:10px}
+body.logView .timeline .line details:not([open]){margin:0;padding:0}
+body.logView .timeline .line details summary{font-size:10px}
+@media(max-width:540px){body.logView .factGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+body.logView #list{scrollbar-width:none}
+body.logView #list:hover{scrollbar-width:thin}
+body.logView .nowChannel{padding:7px 14px}
+body.logView .timeline{margin-top:0;padding-top:0}
+body.logView .day{line-height:14px;display:block;margin:0}
+body.logView .filters summary{padding:2px 0}
+body.logView .factHead{margin-bottom:13px}
+body.logView .factHead .more{opacity:0}
+body.logView .factHead:hover .more,body.logView .factHead .more:focus{opacity:1}
+body.logView .filters[open]{display:block}
+body.logView .filters button{margin:2px}
+body.logView .factGrid .fact{padding:7px 10px}
+body.home .room .live{display:inline-flex}
+body.home .person .room .tag{white-space:nowrap;flex:none}
+
+</style>
+<header><div class="logo"><svg width="29" height="29" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="1.5"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="7" opacity=".65"/><path d="M14 14L24 5"/><path d="M14 14V3A11 11 0 0 1 22 6Z" fill="#ffffff49" stroke="none"/><circle cx="14" cy="14" r="2" fill="white"/></svg></div><div class="grow"><h1>Voice Radar</h1><small id="stats">Ожидание Phoenix…</small></div><span class="status">● &nbsp; Подключено</span><button id="health">⌁</button><button id="alerts">♢</button><button id="options" title="Окно и звук">⚙</button><button id="min" title="Свернуть">—</button></header>
+<div class="tools" id="tools"></div><main><article id="list"></article><aside id="side"></aside></main><footer id="foot"></footer><dialog id="prefs"></dialog><div id="toast"></div>
+<dialog id="light"></dialog><div hidden id="menu"></div><div id="hoverFrame"></div><script>
+const $=id=>document.getElementById(id),send=x=>chrome.webview.postMessage(x);
+function el(tag,cl='',txt=''){let e=document.createElement(tag);e.className=cl;e.textContent=txt;return e}
+function btn(label,fn,cl=''){let b=el('button',cl,cl==='name'||cl==='peer'?label:tr(label));b.onclick=fn;return b}
+const paths={'В фокус':'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M12 1v5 M12 18v5 M1 12h5 M18 12h5','Закрепить':'M9 3h7l-1 6 4 4H5l4-4z M12 13v8','Уведомлять':'M5 17h14l-2-4V9a5 5 0 0 0-10 0v4z M10 20h4','Открыть канал':'M4 12h11m-5-5 5 5-5 5 M15 4h5v16h-5','Копировать ссылку':'M9 14l6-6 M10 6l2-2a5 5 0 0 1 7 7l-2 2 M14 16l-2 2a5 5 0 0 1-7-7l2-2','Состав':'M3 19v-2a5 5 0 0 1 10 0v2 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 6','История':'M3 12a9 9 0 1 0 2-6L3 9 M3 4v5h5 M12 7v5l4 2'};
+const english={
+ 'Сайт профиля':'Profile website','Сохранить':'Save','Открыть':'Open','Ссылка откроется в браузере только по клику в меню. Вместо {id} подставится ID участника. Очистите поле для отключения.':'The site opens only from the menu. The member ID replaces {id}. Clear to disable.',
+ 'Недавние':'Recent','Закреплённые':'Pinned','Лента':'Activity','Сервис':'Settings','Со мной':'With me','В голосе':'In voice','Окно и звук':'Window & sound','Все':'Everybody','● В голосе':'● In voice','СО МНОЙ':'WITH YOU',
+ 'Открыть канал':'Open channel','Копировать ссылку':'Copy link','Закрепить':'Pin','Открепить':'Unpin','Состав':'Members','В фокус':'Focus','Снять фокус':'Unfocus','История':'History','Уведомлять':'Notify','Уведомления ✓':'Alerts ✓','Кадр эфира':'Stream preview','Копировать ID':'Copy ID','Профиль':'Profile','Карточка':'Details','Показать сохранённый кадр':'Show cached frame','Канал':'Channel','МОДЕРАЦИЯ':'MODERATION','Следовать':'Follow','Магнит':'Magnet','Ко мне':'Move here','Отключить от звонка':'Disconnect','Мут сервера':'Server mute','Снять мут':'Unmute','Вернуть звук':'Undeafen','Откл. звук':'Server deafen','Перейти сюда':'Move me here','Закрыть':'Close','Действия':'Actions','Кадр недоступен':'Preview unavailable',
+ 'Состав канала':'Channel members','Тогда':'At that time','Сейчас':'Now','Окно Windows':'Windows app','Язык интерфейса':'Interface language','Масштаб':'Scale','Громкость':'Volume','Поверх других окон':'Always on top','Звуковые уведомления':'Notification sound','Уведомления Windows':'Windows alerts','Дополнительная клавиша':'Extra shortcut','Выбрать звук':'Choose sound','Свой звук':'Custom sound','Стандартный звук':'Default sound','Тест':'Test','Сброс':'Reset','По центру':'Center','Готово':'Done','Alt+2 · показать или скрыть':'Alt+2 · show or hide','Alt+2 занято другим приложением':'Alt+2 is in use by another app',
+ 'Телефон':'Mobile','Браузер':'Browser','Консоль':'Console','ПК':'Desktop','Поиск по имени, ID или каналу':'Name, ID or voice channel','Поиск по посещениям':'Search visits','Имя, никнейм, ID, сервер или канал':'Name, nickname, ID, server or channel','Поиск по событиям':'Search activity','Только закреплённые':'Pinned only','События':'Events','Перерывы в наблюдении':'Gaps','Эфиры и камера':'Media','Совместные звонки':'Calls','Входы, выходы, переходы':'Joins, leaves and moves','Все каналы':'All channels','Эфиры':'Streams','Камеры':'Cameras','Вне звонка':'Not in a call','Нет записей':'No records','Вся история':'Full history','Назад':'Back','← К списку':'← Back','Обновить':'Refresh','О собеседнике':'About','Группировать по посещениям':'Group by visit','Показывать в фокусе над списком':'Show above the list','Удалить из радара':'Remove from radar','Подтвердить удаление':'Confirm removal','Включить окно':'Enable window','Отключить окно':'Disable window','Проверить звук':'Test sound','Модерация на эту сессию':'Moderator mode for this session','Кнопки управления моим звонком':'My call controls','Оформление':'Appearance','Карточек на странице':'Cards per page','Компактные карточки':'Compact cards','Сначала в голосе · Недавние':'Voice first · Recent','Сбросить оформление':'Reset appearance','Кадр при наведении на LIVE':'Preview on LIVE hover','Выключать микрофон перед автопереходом':'Mute mic before auto-move','Ждать свободное место при следовании':'Queue while following','Интервал следования':'Follow cooldown','Пауза между перемещениями':'Move delay','Тест уведомления':'Test alert','Скопировать отчёт':'Copy report','Обновить кэш каналов':'Refresh channels','Очистить историю и закрепления':'Clear history and pins','Подтвердить очистку':'Confirm deletion','Остановить':'Stop','Отмена':'Cancel','Подтвердить действие':'Confirm action','Выйти из звонка':'Leave call','Выйти…':'Leave…','Остаться':'Stay','Выкл. звук':'Deafen','Вкл. звук':'Undeafen','Выкл. микрофон':'Mute','Вкл. микрофон':'Unmute','Вверх':'Up','Наверх':'Move to top','Всех ко мне':'Move everyone here','Мой канал сюда':'Move my channel here','Отменить ожидание':'Cancel queue','Ждать место':'Queue','Перейти при освобождении':'Move when free','Запоминать новых собеседников':'Track new people','Права сервера':'Server permissions','Записывать состав и устройства в историю':'Save participant and device snapshots','Мои переходы в общей ленте':'Include my moves in activity','Уведомлять о входах и переходах отмеченных людей':'Notify on join and move','Также уведомлять о выходах':'Also notify on leave','Также уведомлять о начале эфира и камеры':'Notify on streams and camera','Отмечать вход и выход из общего звонка':'Highlight joins and leaves','Недавние без закрепления и уведомлений':'Recent people without pins or alerts','Перенести мой канал, включая меня':'Move my channel including me','Выберите канал назначения':'Choose destination','Закрепить по ID':'Pin by ID','Нет активного канала':'No active channel','Мой звонок':'My call','Поиск во всех каналах':'Search all voice channels'
+};
+Object.assign(english,{"не загружен": "Not loaded", "Ошибка чтения журнала. Запись отключена": "Journal read failed. Saving is disabled", "Не удалось сохранить данные": "Could not save your changes", "чел. ·": "people ·", "Вы": "You", "Вместе": "Together", "Уведомления недоступны": "Notifications unavailable", "Переход между наблюдениями ·": "Moved between observations ·", "Уже в канале при синхронизации ·": "Already in the channel at sync ·", "Эфир завершён": "Stream ended", "Выход ·": "Left ·", "Вход ·": "Joined ·", "Участник уже сменил канал": "This person has already changed channels", "Начало эфира": "Stream started", "Камера включена": "Camera on", "Начало эфира ·": "Stream started ·", "Камера выключена": "Camera off", "В одном канале ·": "In the same channel ·", "Перерыв в наблюдении ·": "Observation gap ·", "Не удалось прочитать профиль": "Could not read profile", "Кэш названий недоступен": "Channel cache unavailable", "Ошибка чтения. Запись отключена": "Read error. Saving is disabled", "нет API": "API unavailable", "загрузка": "Loading", "прочитан": "Loaded", "ошибка": "Error", "Жду аккаунт": "Waiting for account", "Проверьте предупреждения": "Review warnings", "Нет основного голосового события": "Primary voice event missing", "Жду голосовые события": "Waiting for voice events", "Голосовые события поступают": "Receiving voice events", "Голосовое API:": "Voice API:", "есть": "Available", "недоступно": "Unavailable", "· Данных статуса:": "· Presence records:", "Аккаунт определён": "Account identified", "Ожидаю данные аккаунта": "Waiting for account data", "Голосовых обновлений:": "Voice updates:", "· Со мной:": "· With me:", "Последнее обновление:": "Last update:", "нет": "None", "События · одиночные": "Events · single", "· пакетные": "· batch", "· фоновые": "· background", "Снимки · серверы": "Snapshots · servers", "· дополнительные": "· supplemental", "Пауз более минуты или изменений часов:": "Pauses over one minute or clock changes:", "В кэше:": "Cached:", "участников · Серверов с голосом:": "people · Servers with voice:", "Каналов с лимитом:": "Capacity-limited channels:", "Кэш каналов:": "Channel cache:", "· Названий:": "· Names:", "Каналы назначения ·": "Destination channels ·", "· Профиль ·": "· Profile ·", "Запросы к Discord ·": "Discord requests ·", "· Модерация ·": "· Moderation ·", "вкл.": "On", "выкл.": "Off", "Связь с окном ·": "Window connection ·", "Хранилище:": "Storage:", "только чтение": "Read only", "есть несохранённые изменения": "Unsaved changes", "нет ожидающих изменений": "Up to date", "Подписки:": "Subscriptions:", "Окно WebView2": "WebView2 window", "Alt+2 · Окно WebView2": "Alt+2 · WebView2 window", "Меню пользователя:": "User menu:", "подключено": "Connected", "· канала:": "· Channel:", "Ошибки:": "Errors:", "Отчёт скопирован": "Report copied", "Не удалось скопировать отчёт. Можно отправить снимок диагностики.": "Copy failed. You can share a screenshot of diagnostics.", "Sunbird не предоставляет все функции для модерации": "This Sunbird build lacks the required moderation features", "За один раз можно выбрать до 99 участников.": "Select up to 99 people per operation.", "Время ожидания истекло": "Request timed out", "Действует пауза Discord": "Waiting for Discord cooldown", "Недостаточно прав в канале": "Insufficient channel permissions", "В канале не хватает мест": "Not enough space in the channel", "Права изменились": "Permissions changed", "Нет подтверждения выключения микрофона. Переход отменён": "Mute was not confirmed. Move cancelled", "Лимит Discord, пауза": "Discord cooldown", "с": "s", "Discord отклонил запрос (": "Discord rejected the request (", "Активный аккаунт не подтверждён": "Active account not confirmed", "Не удалось проверить права или получить ответ. Проверьте канал.": "Could not verify permissions or get a response. Check the channel.", "Discord принял": "Discord accepted", "из": "of", "Пропущено": "Skipped", "Остановлено": "Stopped", "Автопереход выключен": "Auto-move disabled", "Перемещение не подтверждено": "Move not confirmed", "Следование остановлено после смены канала": "Following stopped after a channel change", "Канал заполнен. Следование остановлено.": "Channel full. Following stopped.", "Слишком частые переходы. Автоматика выключена.": "Too many moves. Automation stopped.", "Состав изменился или подтверждение устарело": "The channel changed or the confirmation expired", "· до 30 мин, максимум 3 перемещения в минуту": "· up to 30 minutes, at most 3 moves per minute", "Остановка": "Stopping", "Выполняется ·": "In progress ·", "Автоматика": "Automation", "· до": "· until", "Скрыть итог": "Dismiss result", "Результат": "Result", "Вернуть перемещённых": "Undo moves", "Нет подтверждённых перемещений для возврата": "No confirmed moves to undo", "Возврат": "Undo", "Ожидание окна": "Waiting for window", "Окно отключено": "Window disabled", "Не удалось открыть сайт": "Could not open website", "Участник": "Member", "Голосовой канал": "Voice channel", "со мной": "with me", "В звонке": "In a call", "Окно подключено": "Window connected", "Отключено": "Disabled", "Нет доступа HTTP": "No HTTP access", "Запустите Install.ps1": "Run Install.ps1", "Окно Windows ·": "Windows app ·", "После отключения верните связь через настройки Sunbird → VoiceRadar.": "To reconnect, open Sunbird settings → VoiceRadar.", "Окно не подключено": "Window not connected", "Первый запуск": "Getting started", "Войдите в голосовой канал и переключите микрофон. Проверьте счётчик обновлений. Отчёт содержит только технические сведения и счётчики.": "Join a voice channel and toggle your mic. Check the update count. The report only contains technical details and counters.", "Действия в разделе «В голосе». Нужны права, кэш ролей и активный аккаунт. Перемещение возможно только внутри сервера.": "Open In voice. You need permissions, a role cache and an active account. Moves must stay on the same server.", "Показывать статус, устройства и игру": "Show status, devices and game", "Показывает и скрывает окно WebView2 во всех приложениях Windows.": "Shows and hides WebView2 across Windows applications.", "Хранение": "Storage", "Уменьшение лимита удаляет старые карточки и их личные журналы. В общей ленте остаются последние 200 событий.": "Lowering the limit deletes older cards and their journals. Activity keeps the last 200 events.", "Уведомления внутри Discord работают": "Discord notifications are working", "Вход": "Joined", "Наблюдение с": "Observed since", "· сейчас": "· now", "· конец неизвестен": "· end unknown", "По наблюдениям": "Observed", "Аккаунт с": "Account created", "г.": "yr", "мес.": "mo", "Всего вместе": "Total time together", "Сейчас ·": "Now ·", "В канале также ·": "Also in channel ·", "За 7 дней по журналу · встреч": "Last 7 days · meetings", "· входов": "· joins", "· переходов": "· moves", "Последняя встреча ·": "Last meeting ·", "Нет совместных встреч": "No shared calls", "Последний выход ·": "Last departure ·", "Посещения": "Visits", "Только новые записи с данными канала. Полный журнал доступен при отключении группировки.": "Only entries containing channel data are grouped. Turn grouping off for the full journal.", "Только в голосовых каналах": "In voice only", "История ·": "History ·", "микрофон отключён сервером": "Server muted", "микрофон выкл.": "Mic off", "звук отключён сервером": "Server deafened", "звук выкл.": "Deafened", "эфир": "Streaming", "камера": "Camera", "VoiceRadar · Смена канала": "VoiceRadar · Channel change", "· ожидание снято": "· queue cancelled", "Переход по очереди": "Move when available", "Появилось место ·": "A spot opened ·", "VoiceRadar · Возможно, есть место": "VoiceRadar · Space may be available", "по данным Phoenix": "according to Phoenix", "Баннер ожидания недоступен": "Queue banner unavailable", "Фокус ·": "Focus ·", "чел.": "people", "Нет свежих данных о голосовом канале": "No current voice data", "Отключить автопереход": "Disable auto-move", "Возможно, есть место": "Space may be available", "Жду место": "Waiting for space", "По каналу": "Following channel of", "· автопереход до 30 мин": "· auto-move for up to 30 minutes", "по данным Phoenix. Подключение вручную.": "according to Phoenix. Connect manually.", "Канал не открылся. Скопируйте ссылку.": "Could not open this channel. Copy its link.", "Ссылка скопирована": "Link copied", "Не удалось скопировать ссылку": "Could not copy link", "Ждать с": "Queue with", "Аккаунт изменился. Откройте панель заново.": "Account changed. Reopen the radar.", "Ожидание подтверждения от Phoenix": "Waiting for Phoenix confirmation", "Команда недоступна или отклонена. Проверьте управление в Discord.": "Command rejected or unavailable. Check Discord.", "Наблюдаю": "Observed for", "Нет отмеченных ограничений": "No known restrictions", "Управление недоступно": "Controls unavailable", "Эта сборка Sunbird не предоставляет discord.voice.": "This Sunbird build does not provide discord.voice.", "Управление": "Controls", "Микрофон": "Microphone", "Звук": "Audio", "ПК": "Desktop", "Телефон": "Mobile", "Браузер": "Browser", "Консоль": "Console", "В сети": "Online", "Отошёл": "Idle", "Не беспокоить": "Do not disturb", "ID скопирован": "ID copied", "Не удалось скопировать ID": "Could not copy ID", "Не удалось открыть профиль": "Could not open profile", "Обновление профиля недоступно": "Profile updates unavailable", "Не удалось показать кадр": "Could not show preview", "Подождите перед повторной загрузкой кадра.": "Wait before requesting another frame.", "Кадр сейчас недоступен": "Preview currently unavailable", "Discord ограничил запросы. Повторите позже.": "Discord rate limit. Try again later.", "Нет доступа к кадру трансляции": "No access to this stream preview", "Нет данных об активном звонке": "No active call information", "Вместе ·": "Together ·", "Нет событий": "No events", "Пока нет данных о вашем звонке. Войдите в голосовой канал.": "No call data yet. Join a voice channel.", "Найдено ·": "Found ·", "По последним данным Phoenix, без ботов. Список может быть неполным.": "Latest Phoenix data, excluding bots. Some people may be missing.", "мест по данным Phoenix": "slots according to Phoenix", "чел. по данным клиента": "people reported by the client", "В голосовом канале": "In a voice channel", "Изменения применяются сразу и сохраняются для этого аккаунта.": "Changes apply immediately and are saved for this account.", "Нужна HTTPS-ссылка с {id} в пути или параметрах.": "Enter an HTTPS URL containing {id} in the path or query.", "Сайт добавлен в меню карточки": "Website added to the card menu", "Сайт отключён": "Website disabled", "Осторожно · 1,2 с": "Careful · 1.2 s", "Обычно · 0,65 с": "Normal · 0.65 s", "Быстро · 0,35 с": "Fast · 0.35 s", "Выкл.": "Off", "1 мин": "1 min", "3 мин": "3 min", "5 мин": "5 min", "с вами": "with you", "↗ вход": "↗ joined", "↘ выход": "↘ left", "Последний общий канал ·": "Last shared channel ·", "Нет общего звонка": "No shared call", "Встреча": "Meeting", "Выход": "Left", "Эфир": "Stream", "Проблема с хранилищем": "Storage issue", "Изменения могут не сохраниться. Подробности в разделе «Сервис».": "Changes may not be saved. Check Settings.", "Была пауза в работе клиента": "Client paused", "Для возобновления учёта нужна свежая информация о звонке.": "Fresh call data is needed to resume tracking.", "Ожидание": "Waiting", "Откройте Discord через Sunbird и войдите в аккаунт.": "Launch Discord with Sunbird and sign in.", "Нет подходящих участников по данным клиента. Проверьте поиск.": "No matching members in the client data. Check your search.", "Войдите в голосовой канал с другими участниками или измените фильтр.": "Join a call with other people or adjust the filter.", "Нет подтверждения. Проверьте состояние в Discord перед повтором.": "No confirmation. Check Discord before retrying.", "Вкладка профиля недоступна": "Profile tab unavailable", "Раздел настроек недоступен": "Settings unavailable", "Меню пользователя недоступно": "User menu unavailable", "VoiceRadar · Закрепить": "VoiceRadar · Pin", "VoiceRadar · Состав канала": "VoiceRadar · Channel members", "Меню канала недоступно": "Channel menu unavailable", "Нет voiceStateUpdate. Проверьте сборку Phoenix.": "voiceStateUpdate missing. Check your Phoenix version.", "Свернуть": "Minimize", "Уведомления": "Alerts", "в списке  ·": "in list ·", "в голосе  ·": "in voice ·", "закреплено": "pinned", "Русский": "Russian", "Ожидание Phoenix…": "Waiting for Phoenix…", "Запустите Phoenix через Sunbird. Если клиент уже открыт, перезапустите его или откройте настройки Sunbird → VoiceRadar.": "Start Phoenix with Sunbird. If the client is running, restart it or open Sunbird settings → VoiceRadar.", "Во встроенном браузере": "Open in radar browser", "В отдельном окне": "Pop out", "Диагностика": "Diagnostics", "Очистить историю": "Clear history", "Все уведомления": "All alerts", "Очистить уведомления": "Clear alerts", "Вперёд": "Forward", "Открыть": "Open", "Горячая клавиша": "Shortcut", "Да": "Yes", "Нет": "No", "Сбросить клавишу": "Reset shortcut", "Пользователь": "User", "Подключено": "Connected", "Закрыть": "Close", "Следование": "Following", "Автопереход": "Auto-move", "Войти": "Join", "Включено": "Enabled", "ВКЛ": "ON", "ВЫКЛ": "OFF", "Открыть канал": "Open channel", "Со мной": "With me", "Окно и звук": "Window & sound"});
+const child=window.viewKind||'main';
+let openedPop=0,seenEpoch,siteIdentity,filterKind='all',historyQuery='',toastKey=0,realTip,tipDelay;
+const L=(ru,en)=>state?.lang==='en'?en:ru;
+const translationKeys=Object.keys(english).filter(k=>/[А-Яа-яЁё]/.test(k)).sort((a,b)=>b.length-a.length);
+const phrases=new RegExp('(?<![А-Яа-яЁё])(?:'+translationKeys.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![А-Яа-яЁё])','gu');
+function translated(value){
+ if(typeof value==='string' && state?.primary && value.includes('Alt+2'))value=value.replace('Alt+2',state.primary);
+ if(state?.lang!=='en'||!value||typeof value!=='string')return value;
+ if(Object.hasOwn(english,value))return english[value];
+ return value.replace(phrases,k=>english[k]??k)
+}
+function describe(b,label){
+ b.setAttribute('aria-label',label);b.dataset.tip=label;b.removeAttribute('title');return b
+}
+function hideTip(){clearTimeout(tipDelay);if(realTip)realTip.remove();realTip=null}
+document.addEventListener('pointerover',e=>{
+ const b=e.target.closest('[data-tip]');if(!b||b.contains(e.relatedTarget))return;hideTip();
+ tipDelay=setTimeout(()=>{if(!b.isConnected)return;const r=b.getBoundingClientRect();realTip=el('div','tooltip',b.dataset.tip);document.body.append(realTip);position(realTip,r.left,r.bottom+6)},330)
+});
+document.addEventListener('pointerout',e=>{if(e.target.closest('[data-tip]'))hideTip()});
+document.addEventListener('pointerdown',hideTip,true);
+function factsCard(f){
+ const group=el('section','facts');
+ const first=el('div','factHead'),info=el('div','grow');if(child==='main')first.onmousedown=e=>{if(e.button===0&&!e.target.closest('button'))send('drag')};
+ info.append(el('strong','',f.name),el('small','',f.id));first.append(avatar(f),info);
+ if(child==='main'&&!model.history)first.append(action(f.menu.find(a=>a.label==='В отдельном окне')));
+ const link=f.menu.find(a=>a.label==='Во встроенном браузере'); if(link) first.append(btn('Сайт профиля',()=>act(link.onPress)));
+ first.append(dots(f));
+ if(child==='main'&&model.history&&!model.profile){const back=model.sections.flatMap(s=>s.buttons||[]).find(a=>a.label==='Назад');if(back)first.append(btn('×',()=>act(back.onPress),'backX'))}
+ attachMenu(first,f);group.append(first);
+ const channel=el('div','nowChannel'+(f.channel?'':' empty'));
+ channel.append(el('small','',f.channel?L('СЕЙЧАС В ГОЛОСЕ','NOW IN VOICE'):tr('Вне звонка')));
+ if(f.channel)channel.append(el('b','',f.channel),el('div','dim',translated(f.flags)));
+ if(f.peers.length){const p=el('div','row');p.title=f.peers.map(u=>u.name).join(', ');for(const u of f.peers)p.append(Number.isInteger(u.onPress)?btn(u.name,()=>act(u.onPress),'peer'):el('small','',tr(u.name)));channel.append(p)}
+ group.append(channel);
+ const grid=el('div','factGrid');
+ for(const [name,value] of [[L('Последняя встреча','Last time with you'),f.seen],[L('Встреч за неделю','Meetings this week'),String(f.meetings)],[L('Входов и переходов','Joins and moves'),String(f.joins)],[L('Аккаунт создан','Account made'),f.created],[tr('Всего вместе'),f.total],[L('Статус','Status'),translated(f.status)]]){
+ const cell=el('div','fact');cell.append(el('small','',name),el('strong','',value||'—'));grid.append(cell)
+ }
+ if(f.joined||f.friend!==undefined||f.servers?.length){
+   const meta=el('div','places');
+   if(f.joined)meta.append(el('div','',L('На сервере с ','Member since ')+f.joined));
+   if(f.friend!==undefined)meta.append(el('div','',L('В друзьях · ','Friend · ')+(f.friend?L('Да','Yes'):L('Нет','No'))));
+   if(f.servers?.length)meta.append(el('small','',L('Общие серверы из кэша · ','Cached shared servers · ')+f.servers.join(', ')));
+   group.append(grid,meta)
+ }else group.append(grid);
+ if(!f.servers?.length && f.places?.length && child==='main'&&model.history){
+   const shared=el('div','places');shared.append(el('small','',L('Общие серверы по встречам · ','Shared servers in the log · ')+f.places.length),el('b','',f.places.join('   ·   ')),el('small','',L('Здесь показаны только серверы из истории совместных звонков.','Only servers from your recorded calls are shown.')));group.append(shared)
+ }
+ if(f.left&&child!=='main')group.append(el('small','',L('Последний выход · ','Last departure · ')+f.left));
+ return group
+}
+function alertGroups(m){
+ const groups=[];
+ for(const a of m.notices||[]){
+  const g=groups.at(-1);
+  if(g&&g.channel&&a.channel&&g.at-a.at<5000)g.items.push(a);
+  else groups.push({...a,items:[a]})
+ }
+ return groups
+}
+function alertCard(g,compact){
+ const panel=el('div','alertCard'),n=g.items.reduce((a,b)=>a+(b.count||1),0);
+ const head=el('div','sideTitle');head.append(el('strong','',g.items.length>1?L('Голосовая активность','Voice activity'):g.title),el('small','',new Date(g.at).toLocaleTimeString()+(n>1?'  ×'+n:'')));
+ panel.append(head);
+ for(const a of g.items.slice(0,compact?3:30)){
+   panel.append(el('div','desc',(g.items.length>1?a.title+' · ':'')+translated(a.body)));
+   const row=el('div','row');
+   for(const [k,t] of [['open','История'],['channel','Открыть канал']])if(a[k])row.append(btn(t,()=>{
+    const item=model.notices.find(x=>x.key===a.key);if(item?.[k]){act(item[k].onPress);send('show')}
+   }));
+   if(row.children.length)panel.append(row)
+ }
+ if(compact)panel.append(btn('Все уведомления',()=>send('alerts')),btn('×',()=>$('toast').replaceChildren(),'more'));
+ return panel
+}
+function renderNotice(m){
+ const groups=alertGroups(m),g=groups[0];
+ $('alerts').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4z M10 20h4"/></svg>'; $('alerts').append(String((m.notices||[]).length));
+ if(!g){$('toast').replaceChildren();return}
+ if(g.key===toastKey||Date.now()-g.at>15000)return;
+ toastKey=g.key;clearTimeout(toastTimer);$('toast').replaceChildren(alertCard(g,true));toastTimer=setTimeout(()=>$('toast').replaceChildren(),9000)
+}
+function renderChild(){
+ const m=state.data.model,f=m.pop,list=$('list'),old=list.scrollTop,first=!model;
+ const change=first||model.pop?.id!==f?.id;
+ rev=state.data.rev;model=m;busy=false;
+ document.body.className='child '+child;
+ const title=child==='mod'?'Mod View':child==='health'?'Диагностика':child==='alerts'?'Уведомления':child==='browser'?'Сайт профиля':'Профиль';
+ document.querySelector('h1').textContent=tr(title);$('stats').textContent=child==='browser'?f?.name||'':m.channel;
+ $('min').textContent='×';$('min').onclick=()=>send('close');$('min').title=tr('Закрыть');
+ const open=[...list.querySelectorAll('details')].map(e=>e.open);
+ list.replaceChildren();$('foot').replaceChildren();
+ if(child==='health'){
+   for(const line of m.health){const b=el('div','healthLine',translated(line));list.append(b)}
+   $('foot').append(...m.healthActions.map(a=>action(a)));
+ }else if(child==='alerts'){
+   const groups=alertGroups(m);for(const g of groups)list.append(alertCard(g,false));
+   if(groups.length)$('foot').append(action(m.clearAlerts));else list.append(el('div','box',tr('Нет событий')))
+ }else if(!f){send('close');return}
+ else if(child==='mod'){
+   if(!siteIdentity)siteIdentity=[f.id];
+   if(siteIdentity[0]!==f.id){send('close');return}
+   list.append(factsCard(f));
+   const box=el('div','box');box.append(el('b','',L('Модерация','Moderation')));
+   if(!m.moderator)box.append(el('div','desc',L('Включите «Модерация на эту сессию» в разделе «Сервис».','Enable moderation in Service for this session.')));
+   const actions=el('div','row');
+   for(const a of f.menu)if(['Ко мне','Следовать','Магнит','Отключить от звонка','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Перейти сюда'].includes(a.label))actions.append(action(a));
+   if(!actions.childElementCount&&m.moderator)box.append(el('div','desc',L('Нет доступных действий. Проверьте текущее подключение и ожидающие команды.','No actions available. Check the connection and pending commands.')));
+   box.append(actions);list.append(box)
+ }
+ else if(child==='browser'){
+   if(!siteIdentity)siteIdentity=[f.id,f.href];
+   if(siteIdentity[0]!==f.id||siteIdentity[1]!==f.href){send('close');return}
+   const r=el('div','browserRow');
+   for(const [id,t,label] of [['back','←','Назад'],['forward','→','Вперёд'],['reload','↻','Обновить']])r.append(describe(btn(t,()=>send(id)),tr(label)));
+   const sel=el('select');sel.add(new Option(tr('Действия'),''));
+   for(const a of f.menu)if(!['В отдельном окне','Во встроенном браузере'].includes(a.label))sel.add(new Option(tr(a.label),a.onPress));
+   sel.onchange=()=>{
+    if(sel.value==='')return;
+    const label=f.menu.find(item=>item.onPress===Number(sel.value))?.label;
+    const current=state.data.model.pop;
+    const command=current?.id===f.id && current.menu.find(a=>a.label===label);
+    sel.selectedIndex=0;sel.blur();
+    if(command){rev=state.data.rev;act(command.onPress);send('show')}
+   };
+   r.append(sel);list.append(r)
+ }else{
+   list.append(factsCard(f),el('h3','',tr('История')+'  ·  '+f.size));
+   if(f.lines.length)list.append(timeline({timeline:f.lines}));else list.append(el('div','box',tr('Нет событий')));
+   for(const a of f.menu)if(['История','Профиль','Копировать ID','Закрепить','Открепить','Уведомлять','Уведомления ✓'].includes(a.label))$('foot').append(action(a))
+ }
+ if(!change){[...list.querySelectorAll('details')].forEach((item,i)=>item.open=!!open[i]);list.scrollTop=old}
+ if(activeMenu){if(f&&f.id===activeMenu.id)openActions(f,activeMenu.x,activeMenu.y);else dismiss()}
+}
+function siteRequest(k){
+ if(child!=='browser'||!model?.pop||model.pop.id!==siteIdentity?.[0]||model.pop.href!==siteIdentity?.[1])return;
+ const map={profile:'Профиль',history:'История',pin:'Закрепить',bell:'Уведомлять',channel:'Открыть канал',follow:'Следовать',magnet:'Магнит',mute:'Мут сервера',deafen:'Откл. звук',disconnect:'Отключить от звонка'};
+ const a=model.pop.menu.find(a=>a.label===map[k]);if(!a){$('stats').textContent=L('Действие недоступно','Action unavailable');return}
+ act(a.onPress);send('show')
+}
+function shortcuts(p){
+ const current=state.primary||'Alt+2',split=current.split('+'),key=split.pop(),mods=split.join('+');
+ const slot=el('div','slot');slot.append(el('span','grow',L('Радар','Radar')));
+ const modifier=el('select'),letter=el('select');
+ for(const v of ['Alt','Ctrl+Alt','Ctrl+Shift'])modifier.add(new Option(v,v));
+ for(const k of '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ')letter.add(new Option(k,k));
+ modifier.value=mods;letter.value=key;
+ slot.append(modifier,letter,describe(btn('✓',()=>send('primary:'+modifier.value+'+'+letter.value)),tr('Сохранить')));
+ p.append(slot);
+}
+function tickClock(){
+ if(document.hidden)return;
+ for(const e of document.querySelectorAll('[data-elapsed]')){
+  const t=Number(e.dataset.elapsed)+Math.max(0,Math.floor((Date.now()-Number(e.dataset.start))/1000));
+  e.textContent=Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+ }
+}
+function animatedText(node,text){
+ const pieces=translated(text).split(/(\d+:\d\d:\d\d)/);
+ for(let i=0;i<pieces.length;i++){
+   const part=pieces[i];
+   if(i%2&&/(Сейчас|Now|Эфир|Stream) $/.test(pieces[i-1])){
+     const time=el('time','',part);time.dataset.elapsed=part.split(':').reduce((n,x)=>n*60+Number(x),0);time.dataset.start=Date.now();node.append(time)
+   }else node.append(document.createTextNode(part))
+ }
+}
+setInterval(tickClock,1000);
+
+function tr(t){return translated(t)}
+let configPrimary,wake=0,rev,model,state,lastNotice,lastFrame,draft,debounce,typing=false,busy=false;
+function act(id,value){if(busy||!Number.isInteger(id))return;busy=true;send(JSON.stringify({rev,id,value}));setTimeout(()=>busy=false,1100)}
+function action(a,icon=false){
+ const b=btn(a.label,()=>{act(a.onPress);if(child!=='main' && !['Закрепить','Открепить','Копировать ID','Уведомлять','Уведомления ✓','Скопировать отчёт','Обновить кэш каналов','В отдельном окне','Во встроенном браузере','Очистить уведомления'].includes(a.label))send('show')},a.danger?'danger':a.primary?'on':'');
+ b.dataset.action=a.label;
+ const d=paths[a.label==='Снять фокус'?'В фокус':a.label==='Открепить'?'Закрепить':a.label.startsWith('Уведомления')?'Уведомлять':a.label];
+ if(icon&&d){describe(b,tr(a.label));b.classList.add('ico');b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'}
+ return b
+}
+function avatar(s){let a=el('span','ava',(s.name||s.title||'?').slice(0,1).toUpperCase());if(s.avatar){let i=new Image;i.referrerPolicy='no-referrer';i.onload=()=>a.replaceChildren(i);i.src=s.avatar}return a}
+function card(s,buttons){
+ const r=el('div','person'+(s.online?' online':'')+(s.withMe?' here':'')),info=el('div','grow'),name=el('div','id'),a=avatar(s);
+ if(Number.isInteger(s.onDrop)){
+   r.draggable=true;r.ondragstart=e=>{e.dataTransfer.setData('application/x-radar',s.id);typing=true};
+   r.ondragend=()=>{typing=false};r.ondragover=e=>{e.preventDefault();r.style.borderColor='#7775ff'};
+   r.ondragleave=()=>r.style.borderColor='';
+   r.ondrop=e=>{e.preventDefault();r.style.borderColor='';typing=false;act(s.onDrop,e.dataTransfer.getData('application/x-radar'))};
+ }
+ const open=()=>act(s.profile.onPress);a.onclick=open;a.style.cursor='pointer';name.append(btn(s.title,open,'name'));
+ devices(s,name);
+ if(s.mark)name.dataset.tip=tr(s.mark);
+ const [place,...details]=s.text.split('\n'),when=el('div','lastSeen');
+ const n=s.minutes;
+ const ago=n===null||n===undefined?'':n<1?L('только что','just now'):n<60?L(n+' мин. назад',n+'m ago'):n<1440?L(Math.floor(n/60)+' ч. назад',Math.floor(n/60)+'h ago'):L(Math.floor(n/1440)+' дн. назад',Math.floor(n/1440)+'d ago');
+ when.append(el('small','',ago?L('виделись ','seen ')+ago:tr('Нет совместных встреч')));
+ const hist=buttons.find(b=>b.label==='История');
+ if(hist){const h=action(hist);h.className='history';h.textContent=L('история','history');h.prepend(glyph('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M12 7v5l3 2'));when.append(h)}
+ const room=el('div','room'),spot=el('div',s.online?'place':'previous');
+ spot.append(el('span','channelText',s.online?place.replace(/^● /,''):tr(place)));
+ if(s.online)spot.prepend(glyph('M3 9h3l5-4v14l-5-4H3z M15 8q4 4 0 8 M18 5q7 7 0 14'));
+ if(s.withMe)spot.append(el('span','tag',L('С ВАМИ','WITH YOU')));
+ room.append(spot);if(s.live){const live=liveButton(s);live.prepend(glyph('M3 6h12v12H3z M15 10l6-4v12l-6-4z'));room.append(live)}
+ info.dataset.tip=[place,...details].join(' · ');info.append(name,room,when);
+ const groups=el('div','groups'),voice=el('div','group'),controls=el('div','group');
+ const all=[...s.actions,...buttons];
+ const join=s.menu?.find(b=>b.label==='Войти в голосовой канал');
+ if(join){const enter=action(join);enter.className='ico';enter.replaceChildren(glyph(paths['Открыть канал']));describe(enter,L('Войти в голосовой канал','Join voice channel'));voice.append(enter)}
+ const extra=all.find(b=>b.label.startsWith('Ждать'));if(extra){const wait=action(extra);wait.className='ico';wait.replaceChildren(glyph('M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 7v5l4 2'));describe(wait,extra.label);voice.append(wait)}
+ s.arrange=buttons.filter(b=>['↑','↓','Наверх'].includes(b.label));
+ for(const label of ['Открыть канал','Состав','Копировать ссылку']){
+  if(join&&label==='Открыть канал')continue;const x=all.find(b=>b.label===label);if(x)voice.append(action(x,true))
+ }
+ for(const test of [/^(Открепить|Закрепить)$/, /^Уведом/, /фокус/]){
+   const x=all.find(b=>test.test(b.label));if(x)controls.append(action(x,true))
+ }
+ if(s.remove){const trash=action(s.remove,true);trash.classList.add('trash');controls.append(trash)}
+ if(voice.childElementCount)groups.append(voice);
+ groups.append(controls);attachMenu(r,s);r.append(a,info,groups);return r
+}
+function glyph(d){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+ const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',d);svg.append(p);return svg
+}
+paths['Удалить из радара']='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15';
+
+function field(s){let x=el('input');x.placeholder=tr(s.title);x.value=s.value;x.maxLength=256;x.oninput=()=>{typing=true;clearTimeout(debounce);debounce=setTimeout(()=>{typing=false;act(s.onInput,x.value)},280)};return x}
+function control(s){
+ const slot=el('div','slot');slot.append(el('span','grow',tr(s.title)));
+ if(s.type==='switch')slot.append(describe(btn('',()=>act(s.onToggle,!s.value),'switch'+(s.value?' on':'')),tr(s.title)));
+ if(s.type==='select'){let sel=el('select');sel.onblur=()=>{if(state.data&&state.data.rev!==rev){rev=state.data.rev;draw(state.data.model)}};for(const opt of s.options)sel.add(new Option(tr(opt.label??opt),opt.value??opt));sel.value=s.value;sel.onchange=()=>{act(s.onChange,sel.value);sel.blur()};slot.append(sel)}
+ return slot
+}
+function draw(m){
+ const list=$('list'),side=$('side'),tools=$('tools'),foot=$('foot'),scroll=list.scrollTop,focus=document.activeElement.tagName==='INPUT'?document.activeElement:null;
+ const openLines=[...list.querySelectorAll('details')].map(d=>d.open);
+ const reset=!model||model.tab!==m.tab||model.profile!==m.profile||model.history!==m.history||model.confirming!==m.confirming;model=m;
+ for(const n of [list,side,tools,foot])n.replaceChildren();
+ const historyView=!!(m.history&&!m.profile&&m.facts&&m.sections.some(s=>s.buttons?.some(a=>a.label==='Назад')));
+ const home=m.tab<2&&!m.profile&&!m.history&&!m.confirming;
+ if(historyView!==document.body.classList.contains('logView'))send(historyView?'historySize':'listSize');
+ document.body.classList.toggle('home',home);document.body.classList.toggle('logView',historyView);
+ $('stats').textContent=L(m.count+' в списке, '+m.online+' сейчас в голосе.',m.count+' people in the list, '+m.online+' in voice right now.');
+ $('stats').dataset.tip=m.channel;
+ document.querySelector('.status').textContent=L('●   готов','●   ready');
+ const tabs=el('div','group');
+ for(let i of [1,0]){let b=action(m.nav[i]);b.textContent=i?L('Закреплённые','Pinned'):L('Недавние','Recent');b.append(el('span','count',i?m.pins:m.count));if(i===0)b.append(el('span','count green',m.online));tabs.append(b)}
+ tools.append(tabs);
+ if(!m.muteAuto){m.muteAuto=m.sections.find(s=>s.title==='Выключать микрофон перед автопереходом')||{value:false,title:'Сервис'};m.capacity=15;m.used=m.count-m.pins} if(home){let free=Math.max(0,m.capacity-m.used);list.append(el('div','slots',L('Свободно мест · '+free,free+' free slots')))}
+ if(!home&&!historyView)tabs.append(action(m.nav[2]));
+
+ if(reset){list.classList.remove('enter');void list.offsetWidth;list.classList.add('enter')}
+ if(m.facts)list.append(factsCard(m.facts));
+ const filters=el('details','filters');
+ if(historyView){filters.append(el('summary','',L('ЖУРНАЛ · '+m.facts.size+'   ⌄','LOG, '+m.facts.size+'   ⌄')));filters.querySelector('summary').title=L('Фильтры и действия','Filters and actions');list.append(filters)}
+ const rows=m.sections.slice();let box=null;
+ while(rows.length){
+ const s=rows.shift();
+ if(m.history&&m.facts&&s.type==='text'&&(s.title==='О собеседнике'||s.text?.startsWith('ID '+m.facts.id+'\n'))){box=null;continue}
+ if(s.type==='lookup'){
+   const wrap=el('div','box'),link=el('input');link.type='url';link.placeholder='https://discord-sensor.com/members/{id}';link.value=s.value;link.maxLength=240;
+   const r=el('div','row');r.append(link,btn('Сохранить',()=>{const current=state.data?.model.sections.find(v=>v.type==='lookup');link.blur();if(current&&current.onInput===s.onInput){rev=state.data.rev;act(current.onInput,link.value)}}));
+   wrap.append(el('b','',tr(s.title)),el('div','desc',tr('Ссылка откроется в браузере только по клику в меню. Вместо {id} подставится ID участника. Очистите поле для отключения.')),r);
+   list.append(wrap);box=null;continue
+ }
+ if(s.type==='entry' && m.facts){for(const src of s.images||[]){const img=el('img','preview');img.src=src;img.onclick=()=>enlarge(src);list.append(img)}continue}
+ if(s.type==='field'){const input=field(s);if(historyView){filters.append(input);continue}if(home)input.placeholder=L('Поиск людей…','Search people...');tools.append(input);if(m.wide&&!home&&m.tab<2&&!m.history){const wide=btn('⌕',()=>act(m.wide.onPress));wide.title=tr('Поиск во всех каналах');tools.append(wide)}continue}
+ if(s.type==='switch'&&s.title==='Только в голосовых каналах'){let g=el('div','group');for(const v of [false,true])g.append(btn(v?'● В голосе':'Все',()=>act(s.onToggle,v),s.value===v?'on':''));tools.append(g);continue}
+ if(s.type==='person'){const bs=[];while(rows[0]?.type==='buttons'&&!rows[0].buttons.some(b=>b.label==='←'))bs.push(...rows.shift().buttons);list.append(card(s,bs));box=null;continue}
+ if(historyView && (s.type==='switch'||s.type==='select')){filters.append(control(s));continue}
+ if(historyView && !m.confirming && s.type==='buttons' && !s.buttons.some(b=>['←','→','Подтвердить удаление'].includes(b.label))){
+   for(const a of s.buttons)if(a.label!=='Назад')filters.append(action(a));continue
+ }
+ if(s.type==='switch'||s.type==='select'){list.append(control(s));box=null;continue}
+ if(s.type==='buttons'||s.type==='button'){const r=el('div','row');for(const a of s.buttons||[s])r.append(action(a));(box||list).append(r);continue}
+ box=el('div','box '+(s.variant||''));
+ if(s.menu?.length){attachMenu(box,s);if(!historyView){let more=dots(s);more.style.float='right';box.append(more)}}
+ if(s.avatar)box.append(avatar(s));
+ box.append(el('b','',s.id&&!s.timeline?s.title:tr(s.title)));
+ if(s.live)box.append(liveButton(s));
+ if(!s.timeline||s.uncertain!==undefined)box.append(el('div','desc',translated([s.subtitle,s.text].filter(Boolean).join('\n'))));
+ if(s.timeline){if(historyView&&s.uncertain===undefined){const title=box.querySelector('b');if(title){title.textContent=s.title.includes(' · '+m.facts.name+' · ')?s.title.split(' · ')[0]:'';title.className='day'}}box.append(timeline(s))}
+ for(let src of s.images||[]){const img=el('img','preview');img.src=src;img.onclick=()=>enlarge(src);box.append(img)}
+ list.append(box)
+ }
+ if(m.users.length&&!home&&!historyView){
+   let pane=el('div','box');pane.append(el('b','',tr('Со мной')+' · '+m.users.length));
+   for(const u of m.users)pane.append(sideCard(u));side.append(pane)
+ }
+ if(!reset)[...list.querySelectorAll('details')].forEach((d,i)=>d.open=!!openLines[i]);
+ if(activeMenu){const s=lookup(activeMenu.id);if(s&&!reset)openActions(s,activeMenu.x,activeMenu.y);else dismiss()}
+ if(previewTarget)showHover(lookup(previewTarget.id));
+ const mute=btn(L('Мут при автопереходе','Mute mic on auto-join'),()=>Number.isInteger(m.muteAuto.onToggle)?act(m.muteAuto.onToggle,!m.muteAuto.value):act(m.nav[3].onPress),'muteAuto');
+ mute.prepend(glyph('M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4'));
+ mute.append(el('kbd','',m.muteAuto.value?L('ДА','YES'):L('НЕТ','NO')));describe(mute,tr(m.muteAuto.title));
+ const key=btn(L('Клавиши','Hotkey'),prefs);key.prepend(glyph('M2 5h20v14H2zM6 10h1m3 0h1m3 0h1m3 0h1M8 14h8'));key.append(el('kbd','',state.primary||m.hotkey));
+ const settings=btn(L('Настройки','Settings'),prefs);settings.prepend(glyph('M12 2l9 5v10l-9 5-9-5V7z M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0'));
+ const summary=L(m.pins+' закреплено, '+m.count+' в списке',m.pins+' pinned, '+m.count+' recent')+', '+m.used+'/'+m.capacity;
+ foot.append(mute,key,settings,el('div','grow'),el('small','',summary));
+ if(m.clearRadar&&m.tab!==3&&m.count){const clear=action(m.clearRadar);clear.className='danger';clear.prepend(glyph(paths['Удалить из радара']));foot.append(clear)}
+ if(!home&&!historyView)foot.prepend(action(m.nav[3]));
+
+ list.scrollTop=reset?0:scroll;if(historyView)list.querySelector('[data-action="Подтвердить удаление"]')?.scrollIntoView({block:'center'});
+ if(m.clearing)list.querySelector('[data-action="Подтвердить очистку"]')?.scrollIntoView({block:'center'});
+ if(m.confirming)list.querySelector('[data-action="Подтвердить действие"]')?.scrollIntoView({block:'nearest'});
+ if(focus&&!reset&&focus.type!=='range'&&!$('prefs').open){let input=tools.querySelector('input');if(input){input.focus();input.setSelectionRange(focus.selectionStart,focus.selectionEnd)}}
+ renderNotice(m);
+ if(m.frame&&lastFrame!==m.frame.at&&Date.now()-m.frame.at<12000){lastFrame=m.frame.at;enlarge(m.frame.url)}
+}
+const popup=$('menu'),light=$('light'),hoverFrame=$('hoverFrame');
+let activeMenu=null,previewTarget=null,previewTimer,lastHover='',audio=null,stopAudio,toastTimer,configKey='';
+function playData(uri){
+ clearTimeout(stopAudio);if(audio)audio.pause();
+ audio=new Audio(uri);audio.volume=(state?.volume??60)/100;
+ audio.play().catch(e=>{if(e.name!=='AbortError')send('audio-error')});
+ stopAudio=setTimeout(()=>audio?.pause(),5000);
+}
+function position(node,x,y){
+ node.style.left=Math.max(4,Math.min(x,innerWidth-node.offsetWidth-7))+'px';
+ node.style.top=Math.max(4,Math.min(y,innerHeight-node.offsetHeight-7))+'px';
+}
+function dismiss(){activeMenu=null;popup.classList.remove('split');popup.hidden=true;popup.replaceChildren()}
+function openActions(s,x,y){
+ if(!s.menu?.length)return;
+ const items=[...(s.remove?[s.remove]:[]),...s.menu,...(s.arrange||[])],oldScroll=popup.scrollTop;
+ activeMenu={id:s.id,x,y};popup.hidden=false;popup.replaceChildren(el('b','',s.name||s.title));
+ const split=!!s.remove && innerWidth>470;popup.classList.toggle('split',split);
+ const left=split?el('div','leftMenu'):popup,right=split?el('div','rightMenu'):popup;
+ if(split){
+  left.append(popup.firstChild,el('div','subLabel','Voice Radar   ›'));popup.append(left,right);
+ }
+ const mod=['Следовать','Магнит','Ко мне','Отключить от звонка','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Перейти сюда'];
+ let divided=false;
+ for(const a of items){
+   if((mod.includes(a.label)||a.label==='Mod View')&&!divided){right.append(el('div','section',tr('МОДЕРАЦИЯ')));divided=true}
+   const b=action(a);if(a.label==='Отключить от звонка')b.classList.add('danger');
+   if(['Закрепить','Открепить','Уведомлять','Уведомления ✓','В фокус','Снять фокус'].includes(a.label))b.append(el('span','checkmark',a.primary?'✓':''));
+   const secondary=a.label==='Mod View'||a.label==='Войти в голосовой канал'||mod.includes(a.label)||['Удалить из радара','В фокус','Снять фокус','Закрепить','Открепить','Уведомлять','Уведомления ✓','Открыть канал','История'].includes(a.label);
+   b.addEventListener('click',dismiss);(secondary?right:left).append(b);
+ }
+ popup.scrollTop=oldScroll;position(popup,x,y);
+}
+function attachMenu(element,s){
+ if(!s.menu?.length)return;
+ element.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openActions(s,e.clientX,e.clientY)};
+}
+function dots(s){
+ const b=btn('•••',e=>{e.stopPropagation();let r=e.currentTarget.getBoundingClientRect();openActions(s,r.left,r.bottom+4)},'more');
+ return describe(b,tr('Действия'))
+}
+document.addEventListener('pointerdown',e=>{if(!popup.contains(e.target))dismiss()},true);
+window.addEventListener('blur',dismiss);window.addEventListener('resize',dismiss);
+function enlarge(src){
+ const i=el('img','preview');i.src=src;light.replaceChildren(i,btn('Закрыть',()=>light.close()));
+ if(!light.open)light.showModal()
+}
+light.onclick=e=>{if(e.target===light||e.target.tagName==='IMG')light.close()};
+function hideHover(){clearTimeout(previewTimer);previewTarget=null;hoverFrame.replaceChildren()}
+function liveButton(s){
+ const b=btn('LIVE',()=>{
+   if(s.thumbnail){enlarge(s.thumbnail);return}
+   const shot=s.menu?.find(a=>a.label==='Кадр эфира');if(!shot)return;
+   previewTarget={id:s.id,full:true,until:Date.now()+10000};act(shot.onPress)
+ },'tag live');
+ if(!s.menu?.some(a=>a.label==='Кадр эфира')){b.disabled=true;b.title=tr('Кадр недоступен');return b}
+ if(s.hover)b.onmouseenter=()=>{
+   clearTimeout(previewTimer);
+   const r=b.getBoundingClientRect();
+   if(previewTarget?.id===s.id && previewTarget.full)return;
+   previewTarget={id:s.id,x:r.left,y:r.bottom+8,until:Date.now()+7000};
+   if(s.thumbnail)showHover(s);
+   else previewTimer=setTimeout(()=>{
+     if(previewTarget?.id!==s.id || previewTarget.full||Date.now()-lastHover<2400)return;
+     const current=lookup(s.id);if(!current?.hover)return;
+     lastHover=Date.now();act(current.hover.onPress)
+   },420)
+ };
+ b.onmouseleave=()=>{if(!previewTarget?.full)hideHover()};return b
+}
+function lookup(id){return [...model.sections,...model.users,model.facts,model.pop].find(s=>s?.id===id&&s.menu)}
+function showHover(s){
+ if(!previewTarget)return;
+ if(previewTarget.until<Date.now()||!s){hideHover();return}
+ if(!s.thumbnail)return;
+ if(previewTarget.full){enlarge(s.thumbnail);hideHover();return}
+ const im=el('img','preview');im.onload=()=>{if(previewTarget)position(hoverFrame,previewTarget.x,previewTarget.y)};im.src=s.thumbnail;hoverFrame.replaceChildren(im)
+}
+function devices(s,node){
+ for(const d of s.devices||[]){
+  const text=el('span','device',({'ПК':'▣','Телефон':'▯','Браузер':'◎','Консоль':'⊞',VR:'◉'})[d]||d);
+  text.title=tr(d);node.append(text)
+ }
+}
+function timeline(s){
+ const wrap=el('div','timeline');
+ for(const item of s.timeline){
+   const line=el('div','line '+(s.uncertain?'gap':item.kind));
+   const hint=[item.place,item.then?.length?tr('Тогда')+' · '+item.then.join(', '):'',item.now?.length?tr('Сейчас')+' · '+item.now.map(u=>u.name).join(', '):''].filter(Boolean).join('\n');
+   if(hint)line.dataset.tip=hint;
+   line.append(el('time','',(document.body.classList.contains('logView')?item.at.slice(6,11):item.at)+(item.device?'  ·  '+translated(item.device):'')),el('div','desc',translated(item.detail)));
+   if(item.then?.length||item.now?.length){
+     let details=el('details');details.append(el('summary','',tr('Состав канала')+'  ·  '+(item.count??'—')+' → '+item.now.length));
+     if(item.then.length)details.append(el('div','desc',tr('Тогда')+'  ·  '+item.then.join(', ')));
+     if(item.now.length){details.append(el('div','dim',tr('Сейчас')));for(const p of item.now)details.append(Number.isInteger(p.onPress)?btn(p.name,()=>act(p.onPress)):el('small','',p.name))}
+     line.append(details)
+   }
+   wrap.append(line)
+ }
+ return wrap
+}
+function sideCard(u){
+ const group=el('div',''),b=btn('',()=>act(u.onPress),'friend'),v=el('div','grow');
+ v.append(el('div','',u.name),el('small','',translated(u.info)));b.append(avatar(u),v);
+ const head=el('div','sideTitle');head.append(b);if(u.menu)head.append(dots(u));group.append(head);
+ attachMenu(group,u);
+ const actions=el('div','sideActions');
+ for(const a of u.menu||[])if(['Закрепить','Открепить','Уведомления ✓','Уведомлять','Магнит','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Отключить от звонка'].includes(a.label))actions.append(action(a,true));
+ if(u.live)actions.append(liveButton(u));group.append(actions);return group
+}
+function slider(label,key,min,max,step){
+ const slot=el('div','slot'),input=el('input'),out=el('span','rangevalue',state[key]+'%');
+ input.type='range';input.min=min;input.max=max;input.step=step;input.value=state[key];
+ input.oninput=()=>out.textContent=input.value+'%';input.onchange=()=>send(key+':'+input.value);
+ slot.append(el('span','grow',tr(label)),input,out);return slot
+}
+function pick(label,items,value,change){
+ const slot=el('div','slot'),sel=el('select');for(const [v,t] of items)sel.add(new Option(t,v));sel.value=value;
+ sel.onchange=()=>change(sel.value);slot.append(el('span','grow',tr(label)),sel);return slot
+}
+function prefs(){
+ const p=$('prefs');p.replaceChildren(el('h2','',tr('Окно и звук')),el('div','box',(state.primary||'Alt+2')+(state.alt?L(' · показать или скрыть',' · show or hide'):L(' · занято',' · in use'))));
+ shortcuts(p);p.append(pick('Язык интерфейса',[['auto',L('Как в Discord','Match Discord')],['ru','Русский'],['en','English']],state.choice,send),slider('Масштаб','zoom',100,150,5),slider('Громкость','volume',0,100,1));
+ for(let [k,label] of [['top','Поверх других окон'],['sound','Звуковые уведомления'],['balloons','Уведомления Windows'],['hot','Дополнительная клавиша']]){
+ let slot=el('div','slot',tr(label));slot.append(btn('',()=>send(k),'switch'+(state[k]?' on':'')));p.append(slot)}
+ p.append(pick('Ctrl + Alt +',[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map(x=>[x,x]),state.extra.toUpperCase(),v=>send('extra:'+v)));
+ const r=el('div','row');for(const [k,t] of [['wav','Выбрать звук'],['test','Тест'],['reset','Сброс'],['center','По центру']])r.append(btn(t,()=>send(k)));
+ if(model&&child==='main'){const more=el('div','row');for(const a of [model.nav[3],model.nav[2],model.nav[4],model.nav[5]]){const b=action(a);b.addEventListener('click',()=>p.close());more.append(b)}p.append(more)}
+ p.append(el('small','',tr(state.custom?'Свой звук':'Стандартный звук')+'  ·  WAV / MP3 / OGG / M4A  ·  5 s'),r,btn('Готово',()=>p.close(),'on'));if(!p.open)p.showModal()
+}
+if(child==='main'){
+ const logo=document.querySelector('.logo'),head=document.querySelector('header');
+ logo.tabIndex=0;logo.setAttribute('role','button');describe(logo,'Меню Voice Radar');
+ logo.onclick=()=>{
+  if(!model||!state.data)return;
+  dismiss();popup.hidden=false;popup.append(el('b','','Voice Radar'));
+  for(const a of [model.nav[2],model.nav[4],model.nav[5],model.wide,model.nav[3]])if(a)popup.append(action(a));
+  for(const [text,fn] of [['Диагностика',()=>send('health')],['Уведомления',()=>send('alerts')],['Окно и звук',prefs],['Свернуть',()=>send('min')]])popup.append(btn(text,fn));
+  for(const b of popup.querySelectorAll('button'))b.addEventListener('click',dismiss);
+  position(popup,16,52);
+ };
+ logo.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();logo.click()}};
+ head.onmousedown=e=>{if(e.button===0&&!e.target.closest('button,.logo,.status'))send('drag')};
+ const grip=el('div','grip');grip.onmousedown=e=>{if(e.button===0)send('resize')};document.body.append(grip);
+ document.querySelector('.status').onclick=()=>send('health');
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popup.hidden&&!activeMenu){dismiss();e.stopImmediatePropagation()}},true);
+}
+
+
+document.querySelector('h1').ondblclick=()=>send('center');$('options').onclick=prefs;$('min').textContent='×';$('min').onclick=()=>send('hide');
+$('health').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M1 12h5l4-9 4 18 4-9h5"/></svg>';
+$('health').onclick=()=>send('health');$('alerts').onclick=()=>send('alerts');
+chrome.webview.addEventListener('message',e=>{
+ if(typeof e.data==='string' && e.data.startsWith('command:')){siteRequest(e.data.slice(8));return}
+ if(typeof e.data==='string'){if(e.data.startsWith('data:audio/'))playData(e.data);return}
+ const oldLanguage=state?.lang;state=e.data;
+ state.choice=state.lang;
+ if(state.lang==='auto')state.lang=/^ru/i.test(state.data?.model.discordLocale||navigator.language)?'ru':'en';
+ const languageChanged=oldLanguage!==state.lang||configPrimary!==state.primary;configPrimary=state.primary;
+ const signature=JSON.stringify({...state,data:null});
+ if(signature!==configKey){configKey=signature;if($('prefs').open)prefs()}
+ if(languageChanged)rev=null;
+ document.documentElement.lang=state.lang;
+ describe($('health'),tr('Диагностика'));describe($('alerts'),tr('Уведомления'));describe($('options'),tr('Окно и звук'));describe($('min'),tr('Закрыть'));
+ const fresh=state.data?.model;
+ if(child!=='main'){
+   if(!fresh){send('close');return}
+   if(document.activeElement.tagName!=='SELECT')renderChild();
+   return
+ }
+ if(fresh && seenEpoch!==undefined&&seenEpoch!==fresh.accountEpoch){send('resetViews');openedPop=0;dismiss();light.close();hideHover();$('toast').replaceChildren();typing=false;clearTimeout(debounce)}
+ if(fresh)seenEpoch=fresh.accountEpoch;
+ if(fresh?.pop&&fresh.popSerial!==openedPop){openedPop=fresh.popSerial;send(fresh.popKind==='mod'?'mod':fresh.popKind==='browser'&&fresh.pop.href?'site:'+fresh.pop.href:'profile')}
+ const next=state.data?.model.wake||0;
+ if(next && next!==wake)send('show');
+ wake=next;
+ const status=document.querySelector('.status');
+ if(!state.data)status.textContent=state.lang==='en'?(state.data?'●  Connected':'Waiting'):(state.data?'●  Подключено':'Ожидание');
+
+ if(!state.data){if(document.body.classList.contains('logView'))send('listSize');document.body.classList.remove('logView','home');dismiss();hideHover();light.close();rev=null;model=null;typing=false;busy=false;clearTimeout(debounce);$('stats').textContent=tr('Ожидание Phoenix…');for(let id of ['tools','list','side','foot','toast'])$(id).replaceChildren();$('list').append(el('div','box',tr('Запустите Phoenix через Sunbird. Если клиент уже открыт, перезапустите его или откройте настройки Sunbird → VoiceRadar.')));return}
+ if(document.activeElement.type==='url'){
+   
+   const same=state.data.model.sections.find(v=>v.type==='lookup');
+   if(same&&model?.sections.find(v=>v.type==='lookup')?.onInput===same.onInput){return}
+ }
+ if(typing||document.activeElement.tagName==='SELECT'||state.data.rev===rev)return;
+ const sameView=rev!=null && !busy && model && model.accountEpoch===fresh.accountEpoch &&
+   JSON.stringify({...model,health:null})===JSON.stringify({...fresh,health:null});
+ busy=false;rev=state.data.rev;
+ if(sameView)return
+ draw(fresh)
+});
+document.addEventListener('keydown',e=>{
+ if(activeMenu){if(e.key==='Escape'){dismiss();e.preventDefault()}return}
+ if(light.open)return;
+ if(e.target.type==='url')return;
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||$('prefs').open||e.target.tagName==='SELECT')return;
+ const input=$('tools').querySelector('input');
+ if(e.key==='Escape'){
+   if(document.body.classList.contains('logView')){document.querySelector('.backX')?.click();return}
+   if(input?.value){input.value='';input.dispatchEvent(new Event('input'))}
+   else send(child==='main'?'hide':'close');
+   e.preventDefault();
+ }else if(input && e.target!==input && e.key.length===1 && e.key!==' '){
+   input.focus();input.value+=e.key;input.dispatchEvent(new Event('input'));e.preventDefault()
+ }
+});send('ready');
+</script></html>

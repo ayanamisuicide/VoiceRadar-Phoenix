@@ -1,13 +1,13 @@
 // @description VoiceRadar • Недавние собеседники, избранное и журнал голосовых каналов. Alt+2
 // @author VoiceRadar for Sunbird
 // @platform windows
-// @permissions gateway discord-read discord-write global-shortcuts http
+// @permissions gateway discord-read discord-write http
 // @license GPL-3.0-or-later
 "use strict";
 (() => {
   const p = phoenix, ui = p.ui;
   const states = new Map(), channels = new Map(), guilds = new Map(), active = new Map();
-  let shortcutRevision=0, keyHits=0, keyMode="недоступно", cacheStatus="не загружен";
+  let cacheStatus="не загружен";
   let lastVoice=0, cacheRequest=0;
   const stats={single:0,batch:0,passive:0,initial:0,guild:0};
   function countVoice(kind) {
@@ -16,7 +16,7 @@
     lastVoice=Date.now();
   }
   const hooks = [], errors = new Set();
-  let me = "", db, panel, bar, shortcut, stopped = false, pending = false;
+  let me = "", db, stopped = false, pending = false;
   let tab = 0, search = "", onlyVoice = false, page = 0, selected = "", confirm = false;
   let focusChannel="", eventFilter="all";
   let received = 0, generation = 0;
@@ -76,7 +76,7 @@
         if(!snapshotCache.has(s.channel)) snapshotCache.set(s.channel,{count:0,names:[]});
         const group=snapshotCache.get(s.channel);
         group.count++;
-        if(group.names.length<8) group.names.push((peer===me?"Вы":displayName(peer)).slice(0,32));
+        if(group.names.length<48) group.names.push((peer===me?"Вы":displayName(peer)).slice(0,32));
       }
     }
     const device=db.showStatus===false?"":presence.get(id)?.devices?.join(" · ");
@@ -93,6 +93,7 @@
     dirty=true;
   }
   function forget(id,explicit=false) {
+    if(explicit && popId===id)popId="";
     if(explicit && (autoMove?.target===id || plan?.target===id)) resetMoves();
     visits.delete(id);meetingVisit.delete(id);
     marks.delete(id);
@@ -123,10 +124,22 @@
     meetingVisit.delete(id);
   }
   function notify(title,body,extra={}) {
+    const at=Date.now(),last=notifications[0];
+    const merge=last && at>=last.at && at-last.at<4000 && extra.onPress && last.open && last.title===title && last.body===body;
+    if(merge)notifications.shift();
+    webNotice={title,body,at,key:++noticeSerial,count:merge?last.count+1:1,open:extra.onPress?{onPress:extra.onPress}:undefined};
+    notifications.unshift(webNotice);notifications.length=Math.min(30,notifications.length);
     try { ui.notify({title,body,durationMs:6000,...extra}); }
     catch { errors.add("Уведомления недоступны"); }
   }
   // Diff the final state of a batch, never its intermediate records.
+  function rememberState(id,s,at){
+    if(!db?.details || !db.people[id])return;
+    const r=db.people[id];
+    if(s)r.observed={channel:s.channel,place:location(s),at};
+    else delete r.observed;
+    dirty=true;
+  }
   function observe(id,prev,next,now,snapshot) {
     const r=db?.people[id];
     if (!r) return;
@@ -135,6 +148,15 @@
     const prior=visits.get(id);
     if (snapshot) {
       if(moved) visits.delete(id);
+      const old=r.observed;
+      if(db.details && next && moved){
+        const text=old && old.channel!==next.channel && old.at<now?
+          "Переход между наблюдениями · "+old.place+" → "+location(next)+" · ? "+stamp(old.at)+" — "+stamp(now):
+          "Уже в канале при синхронизации · "+location(next);
+        if(!visits.has(id))beginVisit(id,next,now,false);
+        log(id,text,now,"gap");
+        rememberState(id,next,now);
+      }
       if(next && !visits.has(id)) beginVisit(id,next,now,false);
       if (moved || !next?.live) streams.delete(id);
       return;
@@ -145,6 +167,7 @@
       streams.delete(id);
     }
     if (moved) {
+      rememberState(id,next,now);
       if (!next) r.left=now;
       if(next) beginVisit(id,next,now,true);
       const text=!next?"Выход · "+location(prev):prev?location(prev)+" → "+location(next):"Вход · "+location(next);
@@ -158,8 +181,12 @@
           onPress:guard(()=>{
             if(!db?.people[id]) return;
             selectTab(0);openHistory(id);
-            if(!panel) toggle();
+            showRadar();
           })
+        });
+        if(next && ui.openUrl && valid(next.guild))webNotice.channel=button("Открыть канал",()=>{
+          if(sameRoom(id,next))openChannel(next);
+          else notify("VoiceRadar","Участник уже сменил канал");
         });
       }
     }
@@ -195,7 +222,7 @@
       const r=db.people[id] ||= {name:s.name || names.get(id) || id,total:0,pin:false};
       if (s.name && s.name!==r.name) {r.name=s.name;dirty=true;}
       if (!active.has(id)) {
-        active.set(id,now);
+        active.set(id,now);rememberState(id,s,now);
         const visit=visits.get(id);
         meetingVisit.set(id,visit?.channel===mine?visit:beginVisit(id,s,now,false));
         if(!snapshot) marks.set(id,{at:now,join:true});
@@ -231,7 +258,8 @@
   }
   function disconnect() {
     checkClock();
-    unlinkWindow();resetMoves();expireFrames(true);clearFrame(); previewBusy=undefined; cooldown=0; mediaFilter="";
+    contacts.clear();memberships.clear();sources.clear();discordLocale=voiceStatus="";localVoiceBusy=false;
+    notifications=[];popId="";wake=0;webProfile="";webNotice=webFrame=null;unlinkWindow();resetMoves();expireFrames(true);clearFrame(); previewBusy=undefined; cooldown=0; mediaFilter="";
     resetCall();presence.clear();
     eventFilter="all";
     gaps=0;
@@ -241,20 +269,21 @@
     uncertain.clear();
     if (db) {
       const now=Date.now();
+      if(db.details)for(const id of Object.keys(db.people))if(states.has(id))rememberState(id,states.get(id),now);
       for (const id of active.keys()) finish(id,now);
       if (dirty) save();
     }
     for(const cache of [active,states,channels,guilds,names,streams,journals,changed,dismissed,visits,meetingVisit]) cache.clear();
     me=selected=search=removeId=focusChannel="";
     dirty=readOnly=confirm=onlyVoice=pinnedOnly=false;
-    db=undefined; tab=page=received=keyHits=lastVoice=0;
+    db=undefined; tab=page=received=lastVoice=0;
     for(const kind in stats) stats[kind]=0;
     cacheStatus="не загружен";
     cacheRequest++;
     for(const msg of ["Не удалось прочитать профиль","Кэш названий недоступен",
       "Ошибка чтения. Запись отключена","Ошибка чтения журнала. Запись отключена",
       "Не удалось сохранить данные"]) errors.delete(msg);
-    unbindKey();
+
   }
   async function loadChannels(epoch) {
     if (!p.stores?.sql) {cacheStatus="нет API";return;}
@@ -292,7 +321,7 @@
         if (changed.size) dirty=true;
       }
     } catch {readOnly=true; db=blank(); errors.add("Ошибка чтения. Запись отключена");}
-    bindKey();
+  
     sync(true);
   }
   const before=new Map();
@@ -312,6 +341,8 @@
     if (name) names.set(id,name);
     const live=v.self_stream ?? (v.channel_id===prev?.channel && prev.live);
     const server=v.guild_id || guild || prev?.guild;
+    noteMember(server,id,v.member);
+    if(valid(server))sources.set(server,Date.now());
     const key=valid(server)?"guild:"+server+":"+v.channel_id+":"+id:"call:"+v.channel_id+":"+id;
     const broadcast=live ? (prev?.broadcast?.key===key ? prev.broadcast : {key}) : undefined;
     states.set(id,{
@@ -353,7 +384,11 @@
         try {
           checkClock();
           fn(data);
-          if(key==="presenceUpdate"){if(panel) redraw();return;}
+          if(key==="presenceUpdate"){
+            const id=data?.user?.id||data?.user_id;
+            if(desk && !desk.hidden && (!id || states.has(id) || db?.people[id] || id===popId || id===webProfile))redraw();
+            return;
+          }
           updateUndo();checkWatch();
           const now=Date.now();
           for (const [id,old] of before) {
@@ -379,7 +414,7 @@
       hooks.push(key);
     } catch {errors.add(key);}
   }
-  // Guard callbacks from a panel that was open during an account switch.
+  // Guard callbacks from a view that was open during an account switch.
   function guard(fn) {
     const epoch=generation;
     return (...args)=>{if (!stopped && epoch===generation) fn(...args);};
@@ -402,6 +437,8 @@
       "Голосовых обновлений: "+received+" · Со мной: "+companions(),
       "Последнее обновление: "+(lastVoice?stamp(lastVoice):"нет"),
       "События · одиночные "+stats.single+" · пакетные "+stats.batch+" · фоновые "+stats.passive,
+      "Radar Voice · "+(voiceStatus||"нет команд"),
+      "Серверов с обновлениями за 5 минут · "+[...sources.values()].filter(t=>Date.now()-t<300000).length,
       "Снимки · серверы "+stats.guild+" · дополнительные "+stats.initial,
       "Пауз более минуты или изменений часов: "+gaps,
       "В кэше: "+states.size+" участников · Серверов с голосом: "+servers.size,
@@ -412,7 +449,7 @@
       "Связь с окном · "+deskStatus,
       "Хранилище: "+(readOnly?"только чтение":dirty?"есть несохранённые изменения":"нет ожидающих изменений"),
       "Подписки: "+(hooks.join(", ") || "нет"),
-      keyLabel()+" · "+keyMode+" · Срабатываний: "+keyHits,
+      "Alt+2 · Окно WebView2",
       "Меню пользователя: "+(menu?"подключено":"нет")+" · канала: "+(channelMenu?"подключено":"нет"),
       "Ошибки: "+(Array.from(errors).join(" · ") || "нет")
     ];
@@ -469,7 +506,7 @@
     return sameRoom(id,s) && states.get(id).stay===s.stay;
   }
   function requestMove(ids,to,title,mode="",target="") {
-    if(!moderator || autoMove || job || plan || !panel || !ids.length) return;
+    if(!moderator || autoMove || job || plan || !webAction || !ids.length) return;
     if(!p.discord?.patch || !p.stores?.sql || !p.here) {notify("VoiceRadar","Sunbird не предоставляет все функции для модерации");return;}
     const list=ids.map(id=>({id,from:states.get(id)}));
     if(list.some(x=>!valid(x.from?.guild) || !valid(x.from.channel) || x.from.bot)) return;
@@ -517,6 +554,10 @@
         }
         if(!canRun(x,item)) {skip++;continue;}
         if(item.id===me && skip) {skip++;break;}
+        if(item.id===me && db.muteOnMove && ["follow","slot"].includes(x.mode)){
+          if(!await muteBeforeMove(x,item)){reason="Нет подтверждения выключения микрофона. Переход отменён";break;}
+          if(!canRun(x,item)){skip++;break;}
+        }
         const body=x.field ? {[x.field==="serverMute"?"mute":"deaf"]:!item.from[x.field]} : {channel_id:x.to?.channel || null};
         const reply=await bounded(p.discord.patch("/guilds/"+x.guild+"/members/"+item.id,body));
         if(job!==x) return;
@@ -531,7 +572,7 @@
         if(x.to && !x.mode) moved.push({id:item.id,from:x.to,to:item.from,
           stay:sameRoom(item.id,x.to)?states.get(item.id).stay:null,until:Date.now()+300000});
         redraw();
-        if(!x.cancel && done+skip<x.list.length) await p.sleep(650);
+        if(!x.cancel && done+skip<x.list.length) await p.sleep([350,650,1200].includes(db?.moveDelay)?db.moveDelay:650);
       }
     } catch(error) {
       reason=error?.message==="account"?"Активный аккаунт не подтверждён":
@@ -574,15 +615,18 @@
       return;
     }
     if(follow && a.origin!==own.channel) {autoMove=undefined;moveStatus="Следование остановлено после смены канала";redraw();return;}
-    if(from.channel===to.channel || Date.now()-a.last<3000) return;
-    if(capacities.get(to.channel)>0 && occupied(to.channel)>=capacities.get(to.channel)) return;
+    if(from.channel===to.channel || a.last && Date.now()-a.last<Math.max(3000,(db.followDelay||0)*1000)) return;
+    if(capacities.get(to.channel)>0 && occupied(to.channel)>=capacities.get(to.channel)){
+      if(follow && db.queueOff){autoMove=undefined;moveStatus="Канал заполнен. Следование остановлено.";redraw();}
+      return;
+    }
     a.times=a.times.filter(t=>Date.now()-t<60000);
     if(a.times.length>=3) {autoMove=undefined;moveStatus="Слишком частые переходы. Автоматика выключена.";redraw();return;}
     a.last=Date.now();a.times.push(a.last);a.expected=to.channel;
     void runMoves({...a,list:[{id,from}],to,own});
   }
   function approve(x) {
-    if(plan!==x || !panel || !moderator || job) return;
+    if(plan!==x || !webAction || !moderator || job) return;
     plan=undefined;
     if(Date.now()>=x.expires || x.own && !sameStay(me,x.own) || x.target && !sameStay(x.target,x.other)) {
       moveStatus="Состав изменился или подтверждение устарело";redraw();return;
@@ -654,21 +698,281 @@
     return [row(group(s,own,"Всех ко мне",false),group(own,s,"Мой канал сюда",true),
       button("Перейти сюда",()=>{if(sameRoom(me,own)) requestMove([me],s,"Перейти сюда");}))];
   }
-  // One-way local display. No account credentials, preview URLs or full journals.
+  // The local UI returns only a revision, a control index and a typed value.
   const localWindow="http://127.0.0.1:41827/";
-  let pairing="", desk, deskStatus="Окно отключено", cue=0;
+  const windowKey="__LOCAL_WINDOW_KEY__";
+  let desk, deskStatus="Ожидание окна", cue=0, retryAt=0;
+  function autoWindow() {
+    if (!db || !me || stopped || !p.fetch || db.windowOff || Date.now()<retryAt) return;
+    if (!/^[A-F0-9]{64}$/.test(windowKey)) return;
+    if (!desk) desk={code:windowKey,last:0};
+    void sendWindow(desk);
+  }
   function unlinkWindow(message="Окно отключено") {
     if(desk) desk.closed=true;
-    desk=undefined;pairing="";deskStatus=message;cue=0;
+    desk=undefined;retryAt=0;deskStatus=message;cue=0;
   }
   const deskText=v=>String(v ?? "").replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g," ").slice(0,104);
-  function windowBody() {
+  let webAction=false, webProfile="", webNotice=null, webFrame=null;
+  function lookupSite(url){
+    return typeof url==="string" && url.length<=240 && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[^\s\\#]*\{id\}[^\s\\#]*$/i.test(url);
+  }
+  let localVoiceBusy=false,voiceStatus="",discordLocale="",contacts=new Map(),memberships=new Map(),sources=new Map();
+  function noteMember(g,id,v){
+    if(!valid(g)||!valid(id)||!v)return;
+    const date=typeof v.joined_at==="string"?v.joined_at.slice(0,10):"";
+    if(!/^\d{4}-\d\d-\d\d$/.test(date))return;
+    if(!memberships.has(id))memberships.set(id,new Map());
+    memberships.get(id).set(g,date);
+  }
+  async function loadMemberFacts(id){
+    if(!valid(id)||!p.stores?.sql)return;
+    const epoch=generation;
+    try{
+      const rows=await p.stores.sql("SELECT k,json_extract(CAST(v AS TEXT),'$.joined_at') AS joined_at FROM members WHERE k LIKE ? LIMIT 200","%:"+padId(id));
+      if(epoch!==generation||stopped)return;
+      for(const row of rows){
+        const [g,u]=String(row.k).split(":");
+        if(u===padId(id))noteMember(g.replace(/^0+/,""),id,row);
+      }
+      redraw();
+    }catch{}
+  }
+  function reportVoice(message){voiceStatus=message;notify("VoiceRadar",message);redraw()}
+  async function voiceOrder(id,s,op,value=0){
+    if(!webAction||localVoiceBusy||!desk?.ready||!sameStay(id,s)||!valid(s.guild)||!valid(s.channel)||!valid(id)||id===me)return;
+    const epoch=generation,link=desk,account=me;
+    const fresh=()=>!stopped&&epoch===generation&&desk===link&&account===me&&(!p.here?.()?.userId||p.here().userId===account);
+    const post=async data=>{
+      const response=await bounded(p.fetch(localWindow+"order",{method:"POST",body:account+" "+data,headers:{"X-VoiceRadar":link.code},redirectHosts:[]}));
+      if(!response.ok)throw Error();
+      return response.text()
+    };
+    localVoiceBusy=true;
+    try{
+      if(!fresh()||!sameStay(id,s))return;
+      if(op!=="join"&&!sameRoom(me,s))return;
+      if(op==="join"&&sameRoom(me,s)){reportVoice("Вы уже в этом канале");return}
+      const ack=await post([op,s.guild,s.channel,id,value].join(" "));
+      if(!fresh())return;
+      if(ack!=="queued"){reportVoice(ack==="busy"?"Дождитесь предыдущей команды":"Модуль Radar Voice недоступен. Проверьте HaloCord.");return}
+      for(let i=0;i<8;i++){
+        await p.sleep(650);
+        if(!fresh())return;
+        if(op==="join"&&sameRoom(me,s)){reportVoice("Подключено · "+location(s));return}
+        const status=await post("status");
+        if(!fresh())return;
+        if(status==="error"||status==="offline"){reportVoice("Команда отклонена голосовым модулем");return}
+        if(status==="ok"&&op!=="join"){reportVoice("Локальная настройка принята");return}
+      }
+      reportVoice("Нет подтверждения от Phoenix. Проверьте голосовое подключение.");
+    }catch{if(generation===epoch&&!stopped)reportVoice("Нет связи с модулем Radar Voice")}
+    finally{if(generation===epoch)localVoiceBusy=false}
+  }
+  function localActions(id,s){
+    if(!s||s.bot||id===me||!valid(s.guild)||!valid(s.channel))return [];
+    if(!sameRoom(me,s))return [button("Войти в голосовой канал",()=>void voiceOrder(id,s,"join"))];
+    return [["Локальный мут","mute",1],["Снять локальный мут","mute",0],["Скрыть камеру","video",1],["Показать камеру","video",0],
+      ...[0,25,50,75,100,125,150,175,200].map(n=>["Громкость "+n+"%","volume",n])].map(([label,op,v])=>button(label,()=>void voiceOrder(id,s,op,v)));
+  }
+  function relationship(r,deleted=false){
+    const id=r?.id||r?.user?.id;
+    if(valid(id))contacts.set(id,!deleted&&r.type===1);
+  }
+
+  function personMenu(id,s){
+    const r=db.people[id];
+    const actions=[button("Карточка",()=>{webProfile=id;}),button("В отдельном окне",()=>showPersonWindow(id)),...profileActions(id).buttons];
+    if(ui.openUrl && lookupSite(db.lookupSite) && valid(id)){
+      const target=db.lookupSite;
+      actions.push(button("Во встроенном браузере",()=>{if(db.lookupSite===target)showPersonWindow(id,"browser");}));
+      actions.push(button("Открыть "+target.split("/")[2],()=>{
+        if(db?.lookupSite!==target)return;
+        try{ui.openUrl(target.split("{id}").join(id));}
+        catch{notify("VoiceRadar","Не удалось открыть сайт");}
+      }));
+    }
+    if(r)actions.push(button("История",()=>{webProfile="";selectTab(0);openHistory(id);}));
+    actions.push(button(r?.pin?"Открепить":"Закрепить",()=>{
+      if(!db.people[id]?.pin)return pin(id);
+      db.people[id].pin=false;trim();save();redraw();
+    },!!r?.pin));
+    if(r)actions.push(button(r.bell?"Уведомления ✓":"Уведомлять",()=>{
+      if(db.people[id]!==r)return;
+      r.bell=!r.bell;trim();save();redraw();
+    },!!r.bell),button(db.focus===id?"Снять фокус":"В фокус",()=>{
+      if(db.people[id]===r){setFocus(db.focus===id?"":id);trim();save();redraw();}
+    },db.focus===id));
+    if(s){
+      actions.push(...localActions(id,s),...channelActions(s,id));
+      const shot=previewButton(id,s);if(shot)actions.push(shot);
+      if(moderator && !plan && !job && !autoMove && states.get(me)?.guild===s.guild && states.get(me)?.channel!==s.channel){
+        actions.push(button("Перейти сюда",()=>{
+          if(sameStay(id,s))requestMove([me],s,"Перейти сюда");
+        }));
+      }
+      actions.push(button("Mod View",()=>showPersonWindow(id,"mod")));
+      for(const row of moderationRows(id,s))actions.push(...row.buttons);
+    }
+    return actions;
+  }
+  function personMeta(id,s){
+    const stream=s?.broadcast, frame=cachedFrame(stream);
+    return {id,href:lookupSite(db.lookupSite)?db.lookupSite.split("{id}").join(id):"",menu:personMenu(id,s),devices:db.showStatus===false?[]:presence.get(id)?.devices||[],
+      thumbnail:frame?.url,hover:db.hoverPreview!==false?previewButton(id,s,false):null};
+  }
+  let roomCache;
+  function story(e){
+    const channel=e.visit?.channel;
+    if(!roomCache){
+      roomCache=new Map();
+      for(const [id,s] of states){
+        if(s.bot)continue;
+        if(!roomCache.has(s.channel))roomCache.set(s.channel,[]);
+        const group=roomCache.get(s.channel);
+        if(group.length<48)group.push({name:id===me?"Вы":displayName(id),onPress:id===me?undefined:guard(()=>{webProfile=id;})});
+      }
+    }
+    const together=roomCache.get(channel)||[];
+    return {at:stamp(e.time),kind:e.kind,detail:e.text,place:e.visit?.place,
+      then:e.snapshot?.names||[],count:e.snapshot?.count,device:e.snapshot?.device,now:together};
+  }
+  async function muteBeforeMove(x,item){
+    if(!db.muteOnMove || item.id!==me || !["slot","follow"].includes(x.mode))return true;
+    const own=states.get(me);
+    if(own?.selfMute===true)return true;
+    if(own?.selfMute!==false || !p.discord?.voice || pendingVoice || !canRun(x,item))return false;
+    const token={field:"selfMute",value:false,start:Date.now()};
+    pendingVoice=token;
+    try{
+      await bounded(p.discord.voice("toggleMute"));
+      for(let i=0;i<12 && job===x && !x.cancel && states.get(me)?.selfMute!==true;i++)await p.sleep(150);
+      return states.get(me)?.selfMute===true && canRun(x,item);
+    }finally{if(pendingVoice===token)pendingVoice=undefined;}
+  }
+  let popKind="profile",popId="",popSerial=0,notifications=[],noticeSerial=0;
+  function showPersonWindow(id,kind="profile"){
+    if(!valid(id)||id===me||!db||(!states.has(id)&&!db.people[id]))return;
+    void loadMemberFacts(id);popKind=kind;popId=id;popSerial++;redraw();
+  }
+  function personFacts(id){
+    if(!valid(id)||id===me)return null;
+    const r=db.people[id],s=states.get(id);
+    if(!r&&!s)return null;
+    const now=Date.now(),events=r?history(id):[];
+    const week=events.filter(e=>now>=e.time && now-e.time<=604800000);
+    const created=valid(id)&&id.length>=16?Number((BigInt(id)>>22n)+1420070400000n):0;
+    const peers=[];
+    if(s)for(const [peer,state] of states){
+      if(state.channel!==s.channel||peer===id||state.bot||peers.length>=32)continue;
+      peers.push({name:peer===me?"Вы":displayName(peer),onPress:peer===me?undefined:guard(()=>showPersonWindow(peer))});
+    }
+    const href=lookupSite(db.lookupSite)?db.lookupSite.split("{id}").join(id):"";
+    return {id,name:displayName(id),avatar:s?.avatar,href,peers,left:r?.left?stamp(r.left):"",
+      friend:contacts.get(id),joined:memberships.get(id)?.get(s?.guild),
+      servers:Array.from(memberships.get(id)?.keys()||[]).filter(g=>guilds.has(g)).map(g=>guilds.get(g)).slice(0,200),
+      places:[...new Set(events.filter(e=>e.kind==="meeting"&&e.visit?.place?.includes(" / ")).map(e=>e.visit.place.split(" / ")[0]))].slice(0,12),
+      menu:personMenu(id,s),channel:s?location(s):"",capacity:s?capacities.get(s.channel):0,
+      status:presenceText(id),flags:s?flags(s).join(" · "):"",total:r?duration(r.total+(active.has(id)?Math.max(0,now-active.get(id)):0)):"",
+      seen:r?.last?stamp(r.last):"",created:created && created<now?new Date(created).toISOString().slice(0,10):"",
+      joins:week.filter(e=>e.kind==="join"||e.kind==="move").length,meetings:week.filter(e=>e.kind==="meeting").length,
+      lines:events.slice(0,12).map(story),size:events.length};
+  }
+  function groupedAlerts(){
+    const now=Date.now();
+    notifications=notifications.filter(n=>now>=n.at && now-n.at<600000).slice(0,30);
+    return notifications.map(n=>({key:n.key,at:n.at,title:n.title,body:n.body,count:n.count,
+      open:n.open,channel:n.channel}));
+  }
+  let roomCounts;
+  function webSnapshot(link) {
+    roomCounts=new Map();
+    for(const s of states.values())roomCounts.set(s.channel,1+(roomCounts.get(s.channel)||0));
+    try{return buildSnapshot(link);}
+    finally{roomCounts=null;roomCache=null;}
+  }
+  function buildSnapshot(link) {
+    const ids=Object.keys(db.people), current=states.get(me);
+    let sections=view().sections;
+    const nav=sections.splice(0,2).flatMap(r=>r.buttons);
+    if(webProfile){
+      const old=lastProfile;
+      sections=[row(button("← К списку",()=>{webProfile="";})),...profileView({userId:webProfile})];
+      if(sections[1])Object.assign(sections[1],personMeta(webProfile,states.get(webProfile)));
+      lastProfile=old;
+    }
+    const users=[];
+    if(current) for(const [id,s] of states){
+      if(users.length>=40)break;
+      if(id!==me && !s.bot && s.channel===current.channel)
+        users.push({...personMeta(id,s),name:displayName(id),avatar:s.avatar,live:s.live,info:[...flags(s),presenceText(id)].filter(Boolean).join(" · "),onPress:guard(()=>{webProfile=id;})});
+    }
+    const handlers=[];
+    roomCache=null;
+    const model={tab,nav,sections,users,discordLocale,moderator,
+      capacity:db.limit||15,used:ids.filter(id=>!db.people[id].pin&&!db.people[id].bell&&id!==db.focus&&!active.has(id)).length,
+      muteAuto:check("Выключать микрофон перед автопереходом",db.muteOnMove,v=>{db.muteOnMove=v;save();redraw();}),pop:personFacts(popId),popSerial,popKind,accountEpoch:generation,
+      facts:personFacts(webProfile||selected),health:diagnostics(),
+      healthActions:[button("Скопировать отчёт",copyReport),button("Обновить кэш каналов",()=>void loadChannels(generation))],
+      notices:groupedAlerts(),clearAlerts:button("Очистить уведомления",()=>{notifications=[];webNotice=null;}),
+      clearRadar:button("Очистить историю",()=>{selectTab(3);confirm=true;webProfile="";redraw();}),
+      wide:button("Поиск во всех каналах",()=>{
+        const q=search;webProfile="";selectTab(5);search=q;redraw();
+      }),confirming:!!plan,profile:!!webProfile,history:!!selected,clearing:confirm,hotkey:"Alt+2",wake,
+      channel:current?location(current):"Вне звонка",count:ids.length,pins:ids.filter(id=>db.people[id].pin).length,
+      online:ids.filter(id=>states.has(id)).length,notice:webNotice,frame:webFrame};
+    roomCache=null;
+    const json=JSON.stringify(model,function(k,v){
+      if(v?.webCard)return v.webCard();
+      if(typeof v!=="function")return v;
+      const item=this;
+      return handlers.push(value=>{
+        if(k==="onDrop" && typeof value==="string" && valid(value))v(value);
+        if(k==="onInput" && typeof value==="string" && value.length<=256)v(value);
+        if(k==="onToggle" && typeof value==="boolean")v(value);
+        if(k==="onChange" && item.options.some(x=>(typeof x==="string"?x:x.value)===value))v(value);
+        if(k==="onPress"){
+          if(nav.includes(item) || item.label==="Вся история")webProfile="";
+          v();
+          if(plan)webProfile="";
+        }
+      })-1;
+    });
+    roomCache=null;
+    if(link.json!==json){
+      link.prior={rev:link.rev,handlers:link.handlers,at:Date.now()};link.json=json;link.rev=(link.rev||Date.now())+1;
+    }
+    link.handlers=handlers;
+    return '{"rev":'+link.rev+',"model":'+json+'}';
+  }
+  function webCommand(link,text){
+    if(text==="OK")return;
+    if(!text.startsWith("OK "))throw Error();
+    const c=JSON.parse(decodeURIComponent(text.slice(3)));
+    const handlers=c.rev===link.rev?link.handlers:link.prior && Date.now()-link.prior.at<2000 && c.rev===link.prior.rev?link.prior.handlers:null;
+    if(!handlers || !Number.isInteger(c.id) || !handlers[c.id] || stopped || link!==desk)return;
+    const current=p.here?.()?.userId;
+    if(current && current!==me)return;
+    const handler=handlers[c.id];
+    link.rev++;link.json=null;link.prior=null;link.handlers=[];link.changed=true;
+    webAction=true;
+    try {handler(c.value);} finally {webAction=false;redraw();}
+  }
+  async function webLoop(){
+    while(!stopped){
+      await p.sleep(desk?.ready&&!desk.hidden?300:1000);
+      if(stopped)return;
+      if(desk?.ready && !desk.busy)void sendWindow(desk,true);
+    }
+  }
+  function windowBody(link) {
+    if(link.delta)return "VR1\t"+cue+"\nS\tV2\tB\nW\t"+webSnapshot(link);
     const lines=["VR1\t"+cue];
     const own=states.get(me);
     const label=id=>states.get(id)?.name || db.people[id]?.name || names.get(id) || "Участник";
     const place=s=>[guilds.get(s.guild),channels.get(s.channel)].filter(Boolean).join(" / ") || "Голосовой канал";
     const push=(...args)=>lines.push(args.map(deskText).join("\t"));
-    push("S",own?place(own):"Вне звонка",own?companions()+" со мной":"");
+    push("S","V2",own?place(own):"Вне звонка");
     if(own) for(const [id,s] of states) {
       if(lines.length>=42) break;
       if(id!==me && !s.bot && s.channel===own.channel) push("C",label(id),[...flags(s),presenceText(id)].filter(Boolean).join(" · ") || "В звонке");
@@ -680,38 +984,61 @@
       push("R",(r.pin?"★ ":"")+label(id),s?[place(s),...flags(s)].join(" · "):"Нет активного канала");
     }
     for(const e of db.log.slice(0,20)) push("L",stamp(e.time)+" · "+(e.id===me?"Вы":label(e.id)),e.text);
+    lines.push("W\t"+webSnapshot(link));
     return lines.join("\n");
   }
-  async function sendWindow(link) {
+  async function sendWindow(link,poll=false) {
     if(!link || link!==desk || link.busy || stopped || !db) return;
     link.busy=true;
     try {
       const options={headers:{"X-VoiceRadar":link.code},redirectHosts:[]};
-      const hello=await bounded(p.fetch(localWindow+"pair",{headers:{"X-VoiceRadar":link.code.slice(0,6)},redirectHosts:[]}));
+      const hello=await bounded(p.fetch(localWindow+"pair",{headers:{"X-VoiceRadar":link.code.slice(0,32)},redirectHosts:[]}));
       if(link!==desk) return;
-      if(!hello.ok || hello.text()!=="VR1 "+link.code.slice(6)) throw Error();
+      if(!hello.ok || hello.text()!=="VR1 "+link.code.slice(32)) throw Error();
       const foreground=p.here?.()?.userId;
       if(foreground && foreground!==me) throw Error();
-      const reply=await bounded(p.fetch(localWindow+"view",{...options,method:"POST",body:windowBody()}));
+      const now=Date.now();
+      const idle=poll && link.delta && !link.force && link.json && link.cue===cue && link.wake===wake &&
+        (link.hidden || (now>=link.renderAt && now-link.renderAt<4000));
+      let body;
+      if(idle) body="VR1\t"+cue+"\nS\tV2\tB\nW\t=";
+      else{
+        const prev=link.rev;
+        body=windowBody(link);
+        if(poll && link.delta && prev===link.rev && link.cue===cue && !link.force && now-link.fullAt<5000)body="VR1\t"+cue+"\nS\tV2\tB\nW\t=";
+        else link.fullAt=now;
+        link.force=false;link.wake=wake;link.cue=cue;link.renderAt=now;
+      }
+      const reply=await bounded(p.fetch(localWindow+"view",{...options,method:"POST",body}));
       if(link!==desk) return;
-      if(!reply.ok || reply.text()!=="OK") throw Error();
+      if(!reply.ok) throw Error();
+      const response=reply.text();
+      if(response==="HIDDEN"){link.delta=true;link.hidden=true;}
+      else if(response==="OK2"){link.delta=true;if(link.hidden)link.force=true;link.hidden=false;}
+      else if(response==="FULL"){link.hidden=false;link.force=true;}
+      else webCommand(link,response);
+      if(link!==desk)return;
       if(!link.ready) {link.ready=true;deskStatus="Окно подключено";redraw();}
       link.last=Date.now();
     } catch {
-      if(link===desk) {unlinkWindow("Нет связи. Проверьте код и запустите окно заново.");redraw();}
-    } finally {link.busy=false;}
+      if(link===desk) {unlinkWindow("Ожидание окна");retryAt=Date.now()+5000;redraw();}
+    } finally {
+      link.busy=false;
+      if(link.changed && link===desk){link.changed=false;void sendWindow(link);}
+    }
   }
   function windowControls(sections) {
-    sections.push(note("Окно Windows · "+deskStatus,
-      "Запустите VoiceRadarWindow.exe. Имена, каналы, статусы и 20 последних событий будут видны в локальном окне. Код нужен только на эту сессию."));
-    if(!p.fetch) return;
-    if(!desk) sections.push({type:"field",title:"Код из окна Windows",value:pairing,onInput:guard(v=>{pairing=v.trim().toUpperCase();})},
-      row(button("Подключить окно",()=>{
-        if(desk || !/^[A-F0-9]{12}$/.test(pairing)) {notify("VoiceRadar","Вставьте 12 символов из окна Windows");return;}
-        desk={code:pairing,last:0};pairing="";deskStatus="Проверка связи";redraw();void sendWindow(desk);
-      })));
-    else sections.push(row(button("Отключить окно",()=>{unlinkWindow();redraw();}),
-      button("Проверить звук",()=>{cue++;void sendWindow(desk);})));
+    const off=!!db?.windowOff;
+    const status=off?"Отключено":!p.fetch?"Нет доступа HTTP":windowKey.length!==64?"Запустите Install.ps1":deskStatus;
+    sections.push(note("Окно Windows · "+status,
+      "После отключения верните связь через настройки Sunbird → VoiceRadar."));
+    if(!db || !p.fetch) return;
+    sections.push(row(button(off?"Включить окно":"Отключить окно",guard(()=>{
+      db.windowOff=!off;save();unlinkWindow("Ожидание окна");autoWindow();redraw();
+    })),button("Проверить звук",guard(()=>{
+      if(!desk?.ready) return notify("VoiceRadar","Окно не подключено");
+      cue++;void sendWindow(desk);
+    }))));
   }
   function service(sections) {
     const [title,status,...lines]=diagnostics();
@@ -729,10 +1056,6 @@
       resetMoves();moderator=v;redraw();
     }),note("Права сервера","Действия в разделе «В голосе». Нужны права, кэш ролей и активный аккаунт. Перемещение возможно только внутри сервера."));
     sections.push(
-      check("Панель над аккаунтом",db.accountPanel!==false,v=>{
-        if(!v && !shortcut && !settingsEntry) {notify("VoiceRadar","Без горячей клавиши или меню настроек панель нужна для запуска.");return;}
-        db.accountPanel=v;save();redraw();
-      }),
       check("Кнопки управления моим звонком",db.controls,v=>{db.controls=v;leaveUntil=0;save();redraw();}),
       check("Записывать состав и устройства в историю",db.details,v=>{db.details=v;save();redraw();}),
       check("Мои переходы в общей ленте",db.myMoves,v=>{db.myMoves=v;save();redraw();}),
@@ -740,14 +1063,7 @@
       check("Уведомлять о входах и переходах отмеченных людей",db.alerts!==false,v=>{db.alerts=v;save();redraw();}),
       check("Также уведомлять о выходах",db.exitAlerts,v=>{db.exitAlerts=v;save();redraw();}),
       check("Также уведомлять о начале эфира и камеры",db.mediaAlerts,v=>{db.mediaAlerts=v;save();redraw();}),
-      {type:"select",title:"Клавиша радара",value:db.key || "2",
-        options:[..."1234567890abcdefghijklmnopqrstuvwxyz"].map(value=>({value,label:(db.ctrlShift?"Ctrl+Shift+":"Alt+")+value.toUpperCase()})),
-        onChange:guard(v=>{db.key=v;bindKey();save();redraw();})},
-      check("Использовать Ctrl+Shift вместо Alt",db.ctrlShift,v=>{db.ctrlShift=v;bindKey();save();redraw();}),
-      ...[
-        check("Глобальная клавиша Windows",db.globalKey,v=>{db.globalKey=v;bindKey();save();redraw();}),
-        note("В фоне","Сочетание получит и активное приложение. Панель открывается внутри Discord, даже если окно свёрнуто.")
-      ],
+      note("Alt+2","Показывает и скрывает окно WebView2 во всех приложениях Windows."),
       {type:"select",title:"Недавние без закрепления и уведомлений",value:String(db.limit || 15),
         options:["5","10","15","25","50","100","150","200"],onChange:guard(v=>{
           db.limit=Number(v);trim();save();redraw();
@@ -783,11 +1099,11 @@
       if(e.priorKey) ends.set(e.priorKey,e.time);
       if(!e.visit) continue;
       const key=e.visit.key;
-      if(!groups.has(key)) groups.set(key,{...e.visit,lines:[],end:e.endAt,elapsed:0});
+      if(!groups.has(key)) groups.set(key,{...e.visit,events:[],lines:[],end:e.endAt,elapsed:0});
       const group=groups.get(key);
       if(e.endAt!=null) group.end=e.endAt;
       if(e.kind==="end") group.elapsed+=e.elapsed || 0;
-      group.lines.push(stamp(e.time).slice(6)+"  "+eventDetail(e));
+      group.events.push(e);group.lines.push(stamp(e.time).slice(6)+"  "+eventDetail(e));
     }
     return [...groups.values()].filter(g=>[g.place,...g.lines].join(" ").toLowerCase().includes(q)).map(g=>{
       const live=g.key===current?.key;
@@ -797,8 +1113,9 @@
       const summary=[label];
       if(end!=null) summary.push("По наблюдениям "+duration(Math.max(0,end-g.start)));
       if(together) summary.push("Вместе "+duration(together));
-      return [note(g.place,summary.join("\n")+"\n"+g.lines.slice(0,10).join("\n")+
-        (g.lines.length>10?"\nОстальные события в журнале":""))];
+      const block=note(g.place,summary.join("\n")+"\n"+g.lines.join("\n"));
+      Object.defineProperty(block,"webCard",{value:()=>({...block,text:summary.join("\n"),timeline:g.events.map(story),uncertain:!g.exact})});
+      return [block];
     });
   }
   function identity(id) {
@@ -806,7 +1123,11 @@
     const info=[presenceText(id)];
     if(id.length>=16 && id.length<=19) {
       const created=new Date(1420070400000+Math.floor(Number(id)/4194304));
-      if(created.getTime()<=Date.now()) info.push("Аккаунт с "+stamp(created.getTime()).slice(0,5)+"."+created.getFullYear());
+      if(created.getTime()<=Date.now()){
+        const now=new Date(Date.now());
+        const months=Math.max(0,12*(now.getFullYear()-created.getFullYear())+now.getMonth()-created.getMonth()-(now.getDate()<created.getDate()?1:0));
+        info.push("Аккаунт с "+stamp(created.getTime()).slice(0,5)+"."+created.getFullYear()+" · "+Math.floor(months/12)+" г. "+months%12+" мес.");
+      }
     }
     info.push("Всего вместе "+duration(r.total+(active.has(id)?Math.max(0,Date.now()-active.get(id)):0)));
     if(s) {
@@ -854,13 +1175,17 @@
       onChange:guard(v=>{eventFilter=v;resetPage();})
     });
     const q=search.trim().toLowerCase();
+    if(!r)sections.push(check("Только в голосовых каналах",!!db.activityVoice,v=>{db.activityVoice=v;save();resetPage();}));
     return (r?history(selected):db.log)
+      .filter(e=>r || !db.activityVoice || states.has(e.id))
       .filter(e=>eventFilter==="all" || kinds[eventFilter]?.includes(e.kind || "meeting"))
       .filter(e=>(r || !pinnedOnly || db.people[e.id]?.pin) && (e.name+" "+eventDetail(e)+" "+stamp(e.time)).toLowerCase().includes(q))
       .map((e,i,list)=>{
         const date=t=>stamp(t).slice(0,5)+"."+new Date(t).getFullYear();
         const day=i%pageSize()===0 || date(list[i-1].time)!==date(e.time)?date(e.time)+" · ":"";
-        const result=[note(day+e.name+" · "+stamp(e.time).slice(6),eventDetail(e))];
+        const point=note(day+e.name+" · "+stamp(e.time).slice(6),eventDetail(e));
+        Object.defineProperty(point,"webCard",{value:()=>({...point,timeline:[story(e)],menu:db.people[e.id]?personMenu(e.id,states.get(e.id)):undefined,id:e.id})});
+        const result=[point];
         if(!r && db.people[e.id]) result.push(row(button("История · "+displayName(e.id).slice(0,18),()=>openHistory(e.id))));
         return result;
       });
@@ -907,6 +1232,7 @@
     }
   }
   function occupied(channel) {
+    if(roomCounts)return roomCounts.get(channel)||0;
     let count=0;
     for(const s of states.values()) if(s.channel===channel) count++;
     return count;
@@ -932,11 +1258,11 @@
   }
   function waitForPerson(id) {
     checkClock();
-    if(watch || !db || db.focus!==id) return;
+    if(watch || !db || !db.people[id]) return;
     const s=states.get(id);
     if(!s || !valid(s.guild) || s.channel===states.get(me)?.channel) return;
     beginWatch(s);
-    if(watch) watch.target=id;
+    if(watch){setFocus(id);watch.target=id;save();}
   }
   function checkWatch() {
     if(watch?.target) {
@@ -975,6 +1301,9 @@
       return;
     }
     try {
+      webNotice={title:"VoiceRadar",body:"Появилось место · "+location(w),at:Date.now(),
+        channel:ui.openUrl?button("Открыть канал",()=>{if(w===watch && w.available && w.revision===revision)openChannel(w);}):undefined};
+      notifications.unshift(Object.assign(webNotice,{key:++noticeSerial,count:1}));
       w.dismiss=ui.notify({
         title:"VoiceRadar · Возможно, есть место",
         body:location(w)+" · "+count+" из "+limit+" по данным Phoenix",
@@ -983,7 +1312,7 @@
           checkClock();
           if(w!==watch || !w.available || w.revision!==revision) return;
           if(ui.openUrl) openChannel(w);
-          else {selectTab(5);focusChannel=w.channel;if(!panel) toggle();}
+          else {selectTab(5);focusChannel=w.channel;showRadar();}
         })
       });
     } catch {errors.add("Баннер ожидания недоступен");}
@@ -1034,7 +1363,7 @@
     if (ui.openUrl) actions.unshift(button("Открыть канал",()=>openChannel(s)));
     const limit=capacities.get(s.channel);
     if (!watch && limit && states.get(me)?.channel!==s.channel && occupied(s.channel)>=limit)
-      actions.push(target?button("Ждать с "+displayName(target).slice(0,14),()=>waitForPerson(target),true):button("Ждать место",()=>beginWatch(s),true));
+      actions.push(target && db.people[target]?button("Ждать с "+displayName(target).slice(0,14),()=>waitForPerson(target),true):button("Ждать место",()=>beginWatch(s),true));
     return actions;
   }
   // Only act on the currently displayed call. Never retry a toggle automatically.
@@ -1057,7 +1386,7 @@
   async function runVoice(action,revision) {
     checkClock();
     const own=states.get(me);
-    if(!own || revision!==callRevision || pendingVoice || !db?.controls || stopped || !panel || tab!==4 || selected) return;
+    if(!own || revision!==callRevision || pendingVoice || !db?.controls || stopped || !webAction || tab!==4 || selected) return;
     try {
       const foreground=p.here?.()?.userId;
       if(foreground && foreground!==me) {notify("VoiceRadar","Аккаунт изменился. Откройте панель заново.");return;}
@@ -1133,7 +1462,7 @@
       try {ui.openUrl("discord://-/users/"+id);} catch {notify("VoiceRadar","Не удалось открыть профиль");}
     }));
     const s=states.get(id);
-    if(s && valid(s.guild)) actions.push(button("Канал",()=>{selectTab(5);focusChannel=s.channel;}));
+    if(s && valid(s.guild)) actions.push(button("Канал",()=>{webProfile="";selectTab(5);focusChannel=s.channel;}));
     return row(...actions);
   }
   // Keep preview URLs only on the live stream object. A new broadcast gets a new object.
@@ -1152,12 +1481,14 @@
     try { profileTab?.update?.(id); } catch { errors.add("Обновление профиля недоступно"); }
   }
   function clearFrame() {
+    webFrame=null;
     try { hideFrame?.(); } catch {}
     hideFrame=undefined;
   }
   function showFrame(id,frame) {
     clearFrame();
     try {
+      webFrame={url:frame.url,at:Date.now()};
       hideFrame=ui.notify({title:displayName(id)+" · LIVE",body:location(states.get(id)),
         durationMs:8000,image:frame.url,imageShape:"square"});
     } catch {notify("VoiceRadar","Не удалось показать кадр");}
@@ -1241,7 +1572,7 @@
     if(r) {
       const total=r.total+(active.has(id)?Math.max(0,Date.now()-active.get(id)):0);
       blocks.push(note("Вместе · "+duration(total),history(id).slice(0,5).map(e=>stamp(e.time)+" · "+e.text).join("\n") || "Нет событий"));
-      action("Вся история",()=>{selectTab(0);openHistory(id);if(!panel) toggle();});
+      action("Вся история",()=>{selectTab(0);openHistory(id);if(!webAction) showRadar();});
     }
     action("Обновить",()=>refreshProfile(id));
     return blocks;
@@ -1306,7 +1637,9 @@
       if(!db.people[id]?.pin) actions.push(button("Закрепить",()=>pin(id)));
       if(db.people[id]) actions.push(button("История",()=>openHistory(id)));
       if(!scoped) actions.push(button("Состав",()=>{focusChannel=s.channel;search="";resetPage();}));
-      rows.push(note((db.people[id]?.pin?"★ ":"")+name,[...flags(s),presenceText(id)].filter(Boolean).join(" · ") || "В голосовом канале"));
+      const item=note((db.people[id]?.pin?"★ ":"")+name,[...flags(s),presenceText(id)].filter(Boolean).join(" · ") || "В голосовом канале");
+      Object.defineProperty(item,"webCard",{value:()=>({...item,...personMeta(id,s),live:s.live,avatar:s.avatar})});
+      rows.push(item);
       if(actions.length) rows.push(row(...actions));
       rows.push(...moderationRows(id,s));
       return rows;
@@ -1327,31 +1660,22 @@
     sections.push(note("Оформление","Изменения применяются сразу и сохраняются для этого аккаунта."),
       check("Компактные карточки",db.compact,v=>{db.compact=v;save();redraw();}),
       check("Сначала в голосе · Недавние",db.voiceFirst,v=>{db.voiceFirst=v;save();redraw();}),
+      {type:"lookup",title:"Сайт профиля",value:db.lookupSite||"",onInput:guard(value=>{
+        const url=value.trim();
+        if(url && !lookupSite(url)){notify("VoiceRadar","Нужна HTTPS-ссылка с {id} в пути или параметрах.");return;}
+        db.lookupSite=url;save();redraw();notify("VoiceRadar",url?"Сайт добавлен в меню карточки":"Сайт отключён");
+      })},
+      check("Кадр при наведении на LIVE",db.hoverPreview!==false,v=>{db.hoverPreview=v;save();redraw();}),
+      check("Выключать микрофон перед автопереходом",db.muteOnMove,v=>{db.muteOnMove=v;save();redraw();}),
+      check("Ждать свободное место при следовании",!db.queueOff,v=>{db.queueOff=!v;save();redraw();}),
+      choice("Интервал следования","followDelay",[3,10,30,60,120,300].map(n=>[n,n+" с"]),3),
+      choice("Пауза между перемещениями","moveDelay",[[1200,"Осторожно · 1,2 с"],[650,"Обычно · 0,65 с"],[350,"Быстро · 0,35 с"]],650),
       choice("Карточек на странице","rows",[4,6,10,15].map(n=>[n,String(n)]),6),
-      choice("Ширина панели","width",[[480,"Обычная · 480"],[560,"Широкая · 560"],[680,"Большая · 680"]],480),
       choice("Отмечать вход и выход из общего звонка","highlight",[[0,"Выкл."],[1,"1 мин"],[3,"3 мин"],[5,"5 мин"]],1),
       row(button("Сбросить оформление",()=>{
         for (const k of ["compact","rows","width","highlight","voiceFirst","pos"]) delete db[k];
-        save();resetPage();panel?.move?.(24,24);
+        save();resetPage();
       })));
-  }
-  function header() {
-    const ids=Object.keys(db?.people || {});
-    const pins=ids.filter(id=>db.people[id].pin);
-    const inVoice=ids.filter(id=>states.has(id)).length;
-    return [
-      {type:"badge",text:"★ "+pins.length,color:0x7065ed},
-      {type:"badge",text:"В голосе "+inVoice+"/"+ids.length,color:0x268558},
-      {type:"button",label:"⚙",onPress:guard(()=>selectTab(3))}
-    ];
-  }
-  function panelWidth() {
-    let width=[480,560,680].includes(db?.width)?db.width:480;
-    try {
-      const w=ui.windowSize?.()?.width;
-      if(Number.isFinite(w) && w>0) width=Math.min(width,Math.max(300,w-24));
-    } catch {}
-    return width;
   }
   function arrange(id,offset) {
     const pins=Object.entries(db.people).filter(([,r])=>r.pin).sort(pinOrder);
@@ -1401,12 +1725,26 @@
     if(s) extra.push(button("Состав",()=>{selectTab(5);focusChannel=s.channel;}));
     if(tab===1 && !search && !onlyVoice) extra.push(
       button("↑",()=>arrange(id,-1)),button("↓",()=>arrange(id,1)),button("Наверх",()=>arrange(id,-Infinity)));
-    return [note(title.join(" · "),details.join("\n")),row(...controls),...(extra.length?[row(...extra)]:[])];
+    const card=note(title.join(" · "),details.join("\n"));
+    Object.defineProperty(card,"webCard",{value:()=>({type:"person",title:displayName(id),text:card.text,
+      minutes:active.has(id)?0:r.last?Math.max(0,Math.floor((now-(r.left||r.last))/60000)):null,
+      remove:button("Удалить из радара",()=>{if(db.people[id]===r){openHistory(id);removeId=id;redraw();}}),...personMeta(id,s),
+      mark:title.find(x=>typeof x==="string" && (x==="↗ вход" || x==="↘ выход")),avatar:s?.avatar,live:!!s?.live,withMe:active.has(id),online:!!s,pinned:!!r.pin,
+      profile:{onPress:guard(()=>{webProfile=id;})},
+      onDrop:tab===1 && !search && !onlyVoice?guard(source=>{
+        const order=Object.entries(db.people).filter(([,x])=>x.pin).sort(pinOrder).map(([key])=>key);
+        if(source!==id && order.includes(source) && order.includes(id))arrange(source,order.indexOf(id)-order.indexOf(source));
+      }):undefined,
+      actions:[...(s?channelActions(s,id):[]),button(db.focus===id?"Снять фокус":"В фокус",()=>{
+        if(db.people[id]){setFocus(db.focus===id?"":id);trim();save();redraw();}
+      },db.focus===id)]})});
+    return [card,row(...controls),...(extra.length?[row(...extra)]:[])];
   }
   let returnToList;
   function openHistory(id) {
+    webProfile="";
     if(!db.people[id]) return;
-    returnToList={search,page};
+    void loadMemberFacts(id);returnToList={search,page};
     selected=id;search="";eventFilter="all";resetPage();
   }
   function closeHistory() {
@@ -1453,11 +1791,15 @@
       if(last) sections.push(row(button("←",()=>{page=Math.max(0,page-1);redraw();}),
         button((page+1)+" / "+(last+1),resetPage),button("→",()=>{page=Math.min(last,page+1);redraw();})));
     }
-    const title=selected?"История":tab===4?"Со мной · "+companions():tab===5?"В голосе":"";
-    return {title:"VoiceRadar"+(title?" · "+title:""),width:panelWidth(),maxHeight:580,sections};
+    return {sections};
   }
-  function account() {
-    return {title:"VoiceRadar",subtitle:"Со мной · "+companions(),buttons:[{label:"Радар  "+keyLabel(),onPress:toggle}]};
+  let wake=0;
+  function showRadar(profile=""){
+    if(!db)return;
+    if(db.windowOff){db.windowOff=false;save();}
+    webProfile=profile;
+    wake=Date.now();
+    retryAt=0;autoWindow();redraw();
   }
   function redraw() {
     if (pending || stopped) return;
@@ -1465,58 +1807,8 @@
     p.sleep(150).then(()=>{
       pending=false;
       if (stopped) return;
-      if(desk && Date.now()-desk.last>=800) void sendWindow(desk);
-      bar?.update(db?.accountPanel===false && (shortcut || settingsEntry)?null:account());
-      panel?.update(view());
-      panel?.setHeader?.(header());
+      if(desk){desk.renderAt=0;if((!desk.hidden || desk.wake!==wake) && Date.now()-desk.last>=800)void sendWindow(desk);}
     });
-  }
-  const keyLabel=()=> (db?.ctrlShift?"Ctrl+Shift+":"Alt+")+(db?.key || "2");
-  function unbindKey() {
-    shortcutRevision++;
-    const old=shortcut;
-    shortcut=undefined;
-    try {old?.();} catch {errors.add("Не удалось снять прежнее сочетание");}
-  }
-  function bindKey() {
-    unbindKey();
-    errors.delete("Горячая клавиша недоступна");
-    errors.delete("Глобальное сочетание недоступно. Выбрано локальное");
-    keyMode="недоступно";
-    const revision=shortcutRevision;
-    const options={key:db?.key || "2",alt:!db?.ctrlShift,ctrl:!!db?.ctrlShift,shift:!!db?.ctrlShift};
-    function install(global) {
-      const run=()=>{
-        if(stopped || revision!==shortcutRevision || !shortcut) return;
-        keyHits++;
-        toggle();
-      };
-      const remove=global?ui.addGlobalShortcut?.({...options,run}):ui.addShortcut?.({...options,run});
-      if(typeof remove!=="function") return false;
-      shortcut=remove;
-      keyMode=global?"глобально в Windows":"в Discord";
-      return true;
-    }
-    if(db?.globalKey && p.platform==="windows") {
-      try {if(install(true)) return;} catch {}
-      errors.add("Глобальное сочетание недоступно. Выбрано локальное");
-      db.globalKey=false;
-    }
-    try {if(install(false)) return;} catch {}
-    errors.add("Горячая клавиша недоступна");
-  }
-  function toggle() {
-    checkClock();
-    leaveUntil=0;
-    if (panel) { plan=undefined;panel.close(); panel=undefined; return; }
-    const pos=persistedPosition();
-    panel=ui.showFloatingPanel({...view(),header:header(),...pos,onMove:(x,y)=>{
-      if (db && Number.isFinite(x) && Number.isFinite(y)) {db.pos={x,y};save();}
-    },onClose:()=>{plan=undefined;leaveUntil=0;panel=undefined;}});
-  }
-  function persistedPosition() {
-    const pos=db?.pos;
-    return Number.isFinite(pos?.x) && Number.isFinite(pos?.y)?{x:pos.x,y:pos.y}:{};
   }
   async function tick() {
     while (!stopped) {
@@ -1524,7 +1816,7 @@
       if (stopped) return;
       checkClock();
       if(undoMoves.length) {updateUndo();if(!undoMoves.length) redraw();}
-      expireFrames();checkAuto();void sendWindow(desk);
+      expireFrames();checkAuto();autoWindow();
       if(pendingVoice && Date.now()-pendingVoice.start>=10000) {
         pendingVoice=undefined;
         voiceMessage="Нет подтверждения. Проверьте состояние в Discord перед повтором.";
@@ -1532,29 +1824,43 @@
       }
       const hadMarks=marks.size>0;
       for(const [id,m] of marks) if(Date.now()-m.at>=(db?.highlight??1)*60000) marks.delete(id);
-      if (panel && (active.size || streams.size || hadMarks || tab===4)) redraw();
+      if (desk && (active.size || streams.size || hadMarks || tab===4)) redraw();
     }
   }
-  void tick();
+  void tick();void webLoop();
   let settingsEntry;
   try {profileTab=ui.addProfileTab?.({title:"VoiceRadar",render:profileView});}
   catch {errors.add("Вкладка профиля недоступна");}
   try {
     settingsEntry=ui.addSettingsEntry?.({label:"VoiceRadar",onPress:()=>{
       selectTab(3);
-      if(!panel) toggle();
+      showRadar();
     }});
   } catch {errors.add("Раздел настроек недоступен");}
-  try {bar=ui.addUserPanel(account());} catch {errors.add("Панель аккаунта недоступна");}
-  bindKey();
   p.onAccountSwitch?.(id=>{
     generation++;
     disconnect();
     identify(id);
     refreshProfile();lastProfile="";
-    if(!me) bindKey();
+
     redraw();
   });
+  const extraMenus=[];
+  for(const [label,available,open] of [
+    ["Карточка",id=>!!db.people[id]||states.has(id),id=>showRadar(id)],
+    ["История",id=>!!db.people[id],id=>{selectTab(0);openHistory(id);showRadar();}],
+    ["Канал",id=>!!states.get(id)?.guild,id=>{selectTab(5);focusChannel=states.get(id).channel;showRadar();}]
+  ]){
+    const allowed=ctx=>{
+      const id=ctx.userId||ctx.id;
+      return !!db && valid(id) && id!==me && (!ctx.currentUserId||ctx.currentUserId===me) && available(id);
+    };
+    try{
+      const remove=ui.addMenuAction?.({target:"user",label:"VoiceRadar · "+label,visible:allowed,
+        onPress:ctx=>{if(allowed(ctx))open(ctx.userId||ctx.id);}});
+      if(typeof remove==="function")extraMenus.push(remove);
+    }catch{errors.add("Меню пользователя недоступно");}
+  }
   try {
     menu=ui.addMenuAction?.({
       target:"user",label:"VoiceRadar · Закрепить",
@@ -1563,7 +1869,7 @@
         const id=ctx.userId || ctx.id;
         if(!db || !valid(id) || id===me || (ctx.currentUserId && ctx.currentUserId!==me)) return;
         pin(id);selectTab(1);
-        if(!panel) toggle();
+        showRadar();
       }
     });
   } catch {errors.add("Меню пользователя недоступно");}
@@ -1575,7 +1881,7 @@
         const id=ctx.channelId || ctx.id;
         if(!db || !valid(id) || (ctx.currentUserId && ctx.currentUserId!==me)) return;
         selectTab(5);focusChannel=id;
-        if(!panel) toggle();
+        showRadar();
       }
     });
   } catch {errors.add("Меню канала недоступно");}
@@ -1583,10 +1889,23 @@
     if(!valid(d.user?.id) || (me && me!==d.user.id)) return;
     generation++;
     disconnect();
+    discordLocale=d.user.locale||"";
+    for(const r of d.relationships||[])relationship(r);
     seed(d);
     identify(d.user.id);
     refreshProfile();
   },true);
+  for(const key of ["relationshipAdd","relationshipUpdate","relationshipRemove","guildMemberUpdate","userUpdate"]){
+    try{
+      if(p.gateway[key])p.on(p.gateway[key],v=>{
+        if(stopped||!me||!v)return;
+        if(key==="guildMemberUpdate")noteMember(v.guild_id,v.user?.id,v);
+        else if(key==="userUpdate"){if(v.id===me&&v.locale)discordLocale=v.locale}
+        else relationship(v,key==="relationshipRemove");
+        redraw();
+      })
+    }catch{}
+  }
   listen("guildCreate",g=>{stats.guild++;seed(g);},true);
   listen("readySupplemental",d=>{
     stats.initial++;
@@ -1613,7 +1932,7 @@
     for(const [id,s] of states) if(s.guild===g.id) state({user_id:id,channel_id:null},g.id);
     if(watch?.guild===g.id) cancelWatch();
     for(const [key,room] of voiceRooms) if(room.guild===g.id) voiceRooms.delete(key);
-    guilds.delete(g.id);
+    guilds.delete(g.id);sources.delete(g.id);for(const data of memberships.values())data.delete(g.id);
   },true);
   for (const key of ["channelUpdate","channelCreate"]) listen(key,c=>channelInfo(c),true);
   listen("channelDelete",c=>{
@@ -1639,7 +1958,7 @@
       try {
         const user=await p.discord.me();
         if (epoch!==generation || stopped || me) return;
-        if (user?.id) {identify(user.id); return;}
+        if (user?.id) {discordLocale=user.locale||"";identify(user.id); return;}
       } catch {
         if(epoch!==generation || stopped || me) return;
         errors.add("Не удалось прочитать профиль");redraw();
@@ -1647,6 +1966,6 @@
       await p.sleep(2000);
     }
   }
-  p.onUnload(()=>{stopped=true; profileTab?.(); disconnect(); panel?.close(); settingsEntry?.(); bar?.(); menu?.(); channelMenu?.();});
+  p.onUnload(()=>{stopped=true; profileTab?.(); disconnect(); settingsEntry?.(); for(const remove of extraMenus)remove(); menu?.(); channelMenu?.();});
   void start();
 })();
