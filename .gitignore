@@ -11,3 +11,4 @@
 /backup-*/
 node_modules/
 __pycache__/
+/sunbird-src/

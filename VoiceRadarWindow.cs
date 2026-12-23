@@ -30,7 +30,12 @@ sealed class LocalView : IDisposable {
     public void Clear(){lock(this)pending=null;}
     public void Expire(){Clear();lock(this){order=null;result=null;}received=false;}
     string voiceKey, voiceAccount, order, result;
-    long voiceSeen, issued;
+    long voiceSeen, issued, lastProbe;
+    volatile string capabilities="unknown";
+    string probe="unknown";
+    public string VoiceProbe { get {lock(this)return probe;} }
+    public void Probe(){lock(this)lastProbe=0;}
+    public bool VoiceOnline {get {lock(this){long age=DateTime.UtcNow.Ticks-voiceSeen;return age>=0 && age<TimeSpan.TicksPerSecond*3;}}}
     string Voice(string path,string key,string text){
         long now=DateTime.UtcNow.Ticks;
         var a=text.Split(' ');
@@ -39,15 +44,24 @@ sealed class LocalView : IDisposable {
                 if(voiceKey==null || key!=voiceKey.Substring(0,32) || a.Length!=2 ||
                    !System.Text.RegularExpressions.Regex.IsMatch(a[1],"^[1-9][0-9]{0,19}$"))return null;
                 string proof=voiceKey.Substring(32);
-                if(a[0]=="poll"){
-                    if(voiceAccount!=a[1]){order=null;result=null;}
+                if(a[0]=="poll" || a[0]=="poll2"){
+                    if(voiceAccount!=a[1]){order=null;result=null;probe="unknown";lastProbe=0;}
                     voiceAccount=a[1];voiceSeen=now;
-                    if(order==null)return proof;
+                    if(order==null){
+                        if(a[0]=="poll2" && received && (lastProbe==0 || now-lastProbe>TimeSpan.TicksPerMinute*2)){
+                            lastProbe=now;return proof+" probe";
+                        }
+                        return proof;
+                    }
                     string item=order;order=null;
                     if(now-issued<0 || now-issued>TimeSpan.TicksPerSecond*2)return proof;
                     return proof+" "+item;
                 }
-                if(voiceAccount!=a[1] || (a[0]!="ok" && a[0]!="error"))return null;
+                if(voiceAccount!=a[1])return null;
+                if(new[]{"probe-connected","probe-disconnected","probe-engine","probe-unsupported","probe-invalid"}.Contains(a[0])){
+                    probe=a[0].Substring(6);return proof;
+                }
+                if(result!="pending" || order!=null || !new[]{"ok","error","invalid","changed","account","engine","disconnected","unsupported"}.Contains(a[0]))return null;
                 result=a[0];return proof;
             }
             if(key!=Code || path!="POST /order HTTP/1.1" ||
@@ -114,6 +128,10 @@ sealed class LocalView : IDisposable {
            !fields.TryGetValue("Host",out host) || host!="127.0.0.1:41827" ||
            !fields.TryGetValue("X-VoiceRadar",out code)) return null;
         if(lines[0]=="GET /pair HTTP/1.1" && code==Code.Substring(0,32)) return "VR1 "+Code.Substring(32);
+        if(lines[0]=="GET /capabilities HTTP/1.1" && code==Code)
+            return received?capabilities:"waiting";
+        if(lines[0]=="GET /health HTTP/1.1" && code==Code)
+            return (received?"js-ok":"js-waiting")+" "+(VoiceOnline?"bridge-online "+VoiceProbe:"bridge-offline");
         int size;
         bool bridge=lines[0]=="POST /voice HTTP/1.1" || lines[0]=="POST /order HTTP/1.1";
         if((!bridge && (lines[0]!="POST /view HTTP/1.1" || code!=Code)) || !fields.TryGetValue("Content-Length",out len) ||
@@ -137,7 +155,15 @@ sealed class LocalView : IDisposable {
             if(parts.Length!=3 || parts[0].Length!=1 || !"SRCL".Contains(parts[0]) || line.Length>220) return null;
         }
         accept(rows);
-        if(web && !pulse)received=true;
+        if(web && !pulse){
+            // Whitelist the diagnostic prefix only. No account, channel or user fields.
+            var prefix=rows.Last();
+            var match=System.Text.RegularExpressions.Regex.Match(prefix.Substring(0,Math.Min(240,prefix.Length)),
+                @"^W\t\{""rev"":\d+,""model"":\{""selfVoice"":(true|false),""nativeVoiceState"":(true|false),""subscriptionHook"":(true|false),""bulkSeen"":(\d+),""addedGuilds"":(\d+),");
+            capabilities=match.Success?"controls="+match.Groups[1].Value+" state="+match.Groups[2].Value+
+                " subscriptions="+match.Groups[3].Value+" frames="+match.Groups[4].Value+" requests="+match.Groups[5].Value:"unknown";
+            received=true;
+        }
         lock(this){
             string command=pending;pending=null;
             if(web && command!=null && DateTime.UtcNow.Ticks-queued<TimeSpan.TicksPerSecond*3)
@@ -171,6 +197,20 @@ sealed class RadarWindow : Form {
     }
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
+    bool globalPrimary=true;
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
+    bool PrimaryAllowed(){
+        if(globalPrimary || Form.ActiveForm!=null)return true;
+        try{
+            uint pid;
+            if(GetWindowThreadProcessId(GetForegroundWindow(),out pid)==0)return false;
+            using(var process=System.Diagnostics.Process.GetProcessById((int)pid)){
+                var name=process.ProcessName;
+                return name=="Discord" || name=="DiscordDevelopment" || name=="DiscordCanary" || name=="DiscordPTB";
+            }
+        }catch{return false;}
+    }
     string primary="Alt+2";
     int keyId=32;
     bool AssignKey(string spec){
@@ -284,8 +324,8 @@ sealed class RadarWindow : Form {
         }catch(Exception ex){if(!f.IsDisposed){MessageBox.Show(f,ex.Message,"VoiceRadar");f.Close();}}
     }
     string StateJson(string kind){
-        var flags=("{\"top\":"+TopMost+",\"hot\":"+hot+",\"alt\":"+alt+",\"sound\":"+sound+",\"balloons\":"+balloons+",\"custom\":"+(wav!="")).ToLowerInvariant();
-        return flags+",\"primary\":\""+primary+"\",\"lang\":\""+language+"\",\"extra\":\""+extraKey+"\",\"volume\":"+volume+",\"zoom\":"+zoom+",\"data\":"+(latest??"null")+"}";
+        var flags=("{\"globalPrimary\":"+globalPrimary+",\"top\":"+TopMost+",\"hot\":"+hot+",\"alt\":"+alt+",\"sound\":"+sound+",\"balloons\":"+balloons+",\"custom\":"+(wav!="")).ToLowerInvariant();
+        return flags+",\"voiceProbe\":\""+server.VoiceProbe+"\",\"voiceOnline\":"+(server.VoiceOnline?"true":"false")+",\"primary\":\""+primary+"\",\"lang\":\""+language+"\",\"extra\":\""+extraKey+"\",\"volume\":"+volume+",\"zoom\":"+zoom+",\"data\":"+(latest??"null")+"}";
     }
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wp,IntPtr lp);
@@ -293,7 +333,7 @@ sealed class RadarWindow : Form {
     void HistorySize(bool compact){
         if(compact && listBounds.IsEmpty && WindowState==FormWindowState.Normal){
             listBounds=Bounds;
-            int w=Math.Min(Width,720*zoom/100),h=Math.Min(Height,457*zoom/100);
+            int w=Math.Min(Width,822*zoom/100),h=Math.Min(Height,522*zoom/100);
             Bounds=new Rectangle(Left+(Width-w)/2,Top+(Height-h)/2,w,h);
         }else if(!compact && !listBounds.IsEmpty){
             Bounds=listBounds;listBounds=Rectangle.Empty;
@@ -302,7 +342,7 @@ sealed class RadarWindow : Form {
     void RoundFrame(){
         if(Width<40||Height<40)return;
         using(var path=new System.Drawing.Drawing2D.GraphicsPath()){
-            int d=24;
+            int d=WindowState==FormWindowState.Normal&&Width>900?32:24;
             path.AddArc(0,0,d,d,180,90);path.AddArc(Width-d,0,d,d,270,90);
             path.AddArc(Width-d,Height-d,d,d,0,90);path.AddArc(0,Height-d,d,d,90,90);
             path.CloseFigure();Region=new Region(path);
@@ -324,12 +364,16 @@ sealed class RadarWindow : Form {
         else Reveal();
     }
     protected override void WndProc(ref Message msg){
-        if(msg.Msg==0x0312 && ((msg.WParam.ToInt32()==keyId && alt)||(msg.WParam.ToInt32()==31 && hot))){
+        if(msg.Msg==0x0312 && ((msg.WParam.ToInt32()==keyId && alt && PrimaryAllowed())||(msg.WParam.ToInt32()==31 && hot))){
             ToggleRadar();return;
         }
         base.WndProc(ref msg);
     }
     void RegisterAlt(){
+        if(!PrimaryAllowed()){
+            if(alt){UnregisterHotKey(Handle,keyId);alt=false;SendWeb();}
+            return;
+        }
         if(alt)return;
         alt=AssignKey(primary);
         if(alt)SendWeb();
@@ -360,6 +404,7 @@ sealed class RadarWindow : Form {
             core.WebMessageReceived+=(s,e)=>{
                 string msg=e.TryGetWebMessageAsString();
                 if(msg=="ready"){ready=true;SendWeb();return;}
+                if(msg=="health")server.Probe();
                 if(msg=="health" || msg=="mod" || msg=="profile" || msg=="alerts"){OpenView(msg,"");return;}
                 if(msg=="historySize" || msg=="listSize"){HistorySize(msg=="historySize");return;}
                 if(msg=="drag" || msg=="resize"){
@@ -375,6 +420,7 @@ sealed class RadarWindow : Form {
                 }
                 if(msg=="show"){Reveal();return;}
                 if(msg=="hide"){Conceal();return;}
+                if(msg=="globalPrimary"){globalPrimary=!globalPrimary;RegisterAlt();SavePrefs();SendWeb();return;}
                 if(msg=="top"){TopMost=!TopMost;SavePrefs();SendWeb();return;}
                 if(msg=="sound"){sound=!sound;SavePrefs();SendWeb();return;}
                 if(msg=="test"){Play();return;}
@@ -420,7 +466,7 @@ sealed class RadarWindow : Form {
     public RadarWindow(){
         Text="VoiceRadar  •  WebView2";BackColor=Color.FromArgb(9,9,14);
         FormBorderStyle=FormBorderStyle.None;MinimumSize=new Size(500,420);StartPosition=FormStartPosition.CenterScreen;
-        Size=new Size(Math.Min(850,Screen.PrimaryScreen.WorkingArea.Width),Math.Min(661,Screen.PrimaryScreen.WorkingArea.Height));
+        Size=new Size(Math.Min(1082,Screen.PrimaryScreen.WorkingArea.Width),Math.Min(842,Screen.PrimaryScreen.WorkingArea.Height));
         TopMost=true;
         server=new LocalView(rows=>BeginInvoke((Action)(()=>Receive(rows))));
         VisibleChanged+=(s,e)=>UpdateBackground();
@@ -432,7 +478,10 @@ sealed class RadarWindow : Form {
         menu.Items.Add(T("Завершить VoiceRadar","Quit VoiceRadar"),null,(s,e)=>{exiting=true;Close();});
         tray.BalloonTipClicked+=(s,e)=>Reveal();tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Reveal();
         timer.Interval=1000;
+        string oldProbe="";bool oldVoice=false;
         timer.Tick+=(s,e)=>{
+            bool online=server.VoiceOnline;
+            if(online!=oldVoice || oldProbe!=server.VoiceProbe){oldProbe=server.VoiceProbe;oldVoice=online;SendWeb();}
             RegisterAlt();
             if(!waiting && (DateTime.UtcNow-updated).TotalSeconds>13){
                 waiting=true;latest=null;server.Expire();SendWeb();Hide();soundId=0;
@@ -442,7 +491,7 @@ sealed class RadarWindow : Form {
             Hide();
             try{server.Start();}catch{MessageBox.Show(T("Порт 41827 занят.","Port 41827 is already in use."));exiting=true;Close();return;}
             tray.Visible=true;RegisterAlt();
-            if(!alt)tray.ShowBalloonTip(4000,"VoiceRadar",primary+T(" занято. Повторю автоматически."," is in use. Retrying."),ToolTipIcon.Warning);
+            if(!alt && PrimaryAllowed())tray.ShowBalloonTip(4000,"VoiceRadar",primary+T(" занято. Повторю автоматически."," is in use. Retrying."),ToolTipIcon.Warning);
             SetExtraKey(hot);timer.Start();InitWeb();
         };
         FormClosing+=(s,e)=>{
@@ -492,7 +541,13 @@ sealed class RadarWindow : Form {
         try{
             var v=File.ReadAllLines(settings);
             var rect=new Rectangle(int.Parse(v[0]),int.Parse(v[1]),int.Parse(v[2]),int.Parse(v[3]));
-            if(rect.Width==1140 && rect.Height==780)rect=new Rectangle(rect.X+145,rect.Y+59,850,661);
+            if((rect.Width==1140 && rect.Height==780)||(rect.Width==850 && rect.Height==661)){
+                var work=Screen.FromRectangle(rect).WorkingArea;
+                int width=Math.Min(1082,work.Width),height=Math.Min(842,work.Height);
+                int x=Math.Max(work.Left,Math.Min(work.Right-width,rect.X+(rect.Width-width)/2));
+                int y=Math.Max(work.Top,Math.Min(work.Bottom-height,rect.Y+(rect.Height-height)/2));
+                rect=new Rectangle(x,y,width,height);
+            }
             if(Screen.AllScreens.Any(s=>s.WorkingArea.Contains(rect))){StartPosition=FormStartPosition.Manual;Bounds=rect;}
             TopMost=v[4]=="1";sound=v[5]=="1";
             if(v.Length>7)hot=v[7]=="1";
@@ -503,6 +558,7 @@ sealed class RadarWindow : Form {
             if(v.Length>10 && (v[10]=="en"||v[10]=="auto"))language=v[10];
             if(v.Length>11 && v[11].Length==1 && "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".Contains(v[11]))extraKey=v[11];
             if(v.Length>12)balloons=v[12]=="1";
+            if(v.Length>14)globalPrimary=v[14]!="0";
             if(v.Length>13 && System.Text.RegularExpressions.Regex.IsMatch(v[13],@"^(Alt|Ctrl\+Shift|Ctrl\+Alt)\+[A-Z0-9]$"))primary=v[13];
         }catch{}
     }
@@ -510,7 +566,7 @@ sealed class RadarWindow : Form {
         try{
             var r=!listBounds.IsEmpty?listBounds:WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
             Directory.CreateDirectory(Path.GetDirectoryName(settings));
-            File.WriteAllLines(settings,new[]{r.X.ToString(),r.Y.ToString(),r.Width.ToString(),r.Height.ToString(),TopMost?"1":"0",sound?"1":"0",wav,hot?"1":"0",volume.ToString(),zoom.ToString(),language,extraKey,balloons?"1":"0",primary});
+            File.WriteAllLines(settings,new[]{r.X.ToString(),r.Y.ToString(),r.Width.ToString(),r.Height.ToString(),TopMost?"1":"0",sound?"1":"0",wav,hot?"1":"0",volume.ToString(),zoom.ToString(),language,extraKey,balloons?"1":"0",primary,globalPrimary?"1":"0"});
         }catch{}
     }
     protected override bool ShowWithoutActivation {get{return true;}}

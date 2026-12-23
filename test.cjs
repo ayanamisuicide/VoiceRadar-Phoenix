@@ -7,7 +7,7 @@ async function boot(storage={}, missing=false,config={}) {
   const events={}, alerts=[],links=[],copies=[];let menu,tick,channelMenu,profileTab;
   const phoenix={
     platform:"windows",fetch:config.fetch,here:config.here,
-    gateway:new Proxy({},{get:(_,k)=>missing && k==='voiceStateUpdate'?undefined:k}),
+    gateway:new Proxy({},{get:(_,k)=>k==='onSend'?config.onSend:missing && k==='voiceStateUpdate'?undefined:k}),
     storage:{delete:k=>delete storage[k],set:(k,v)=>storage[k]=structuredClone(v),get:k=>structuredClone(storage[k])},
     on:(k,fn)=>events[k]=fn,onAccountSwitch:f=>change=f,onUnload:f=>unload=f,
     sleep:n=>n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
@@ -679,6 +679,7 @@ async function webFixture(config={}){
  let packet,cmd;
  const a=await boot({},false,{...config,fetch:async(url,opt)=>{
    if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   if(url.endsWith('/order')&&config.order)return {ok:true,text:()=>config.order(opt.body)};
    packet=JSON.parse(opt.body.split('\n').at(-1).slice(2));
    const reply=cmd?'OK '+encodeURIComponent(JSON.stringify(cmd)):'OK';cmd=null;
    return {ok:true,text:()=>reply};
@@ -846,4 +847,100 @@ test('Скрытый радар отправляет только сигнал �
  assert.equal(bodies.length,15);
  assert.ok(bodies.every(b=>b.endsWith('W\t=')&&b.length<40));
  next='OK2';await pulse();await pulse();assert.match(bodies.at(-1),/"count":16/);
+});
+test('Вход по ссылке требует клика и передаёт сервер и канал только для адреса Discord',async()=>{
+ const orders=[];
+ const a=await webFixture({order:body=>{orders.push(body);return 'offline'}});
+ for(const url of ['https://discord.com.example/channels/111111111111111111/222222222222222222','https://discord.com/channels/111111111111111111/222222222222222222/333333333333333333']){
+  await a.poll(a.section('field').onInput,url);
+  assert.ok(!JSON.stringify(a.model()).includes('Войти по ссылке'));
+ }
+ await a.poll(a.section('field').onInput,'https://discord.com/channels/111111111111111111/222222222222222222');
+ assert.equal(orders.length,0);
+ const b=a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label==='Войти по ссылке');
+ await a.poll(b.onPress);
+ assert.deepEqual(orders,['1 join 111111111111111111 222222222222222222 222222222222222222 0']);
+});
+test('HaloCord находит пустой канал и не выполняет старую кнопку после удаления канала',async()=>{
+ const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+ a.events.channelCreate({guild_id:'10',id:'50',name:'Кино',type:2});
+ await a.poll(a.section('field').onInput,'Кино');
+ const b=a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label.startsWith('Войти · '));
+ assert.ok(b);a.events.channelDelete({id:'50',guild_id:'10'});await a.poll(b.onPress);
+ assert.deepEqual(orders,[]);
+});
+test('Очередь HaloCord действует один раз и отменяется после ручного перехода',async()=>{
+ for(const mode of ['join','move','expire','cancel']){
+  const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+  a.events.channelCreate({guild_id:'10',id:'50',type:2,user_limit:1});a.voice('3','50');
+  await a.poll(a.model().nav[5].onPress);
+  const click=async label=>a.poll(a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress);
+  await click('Ждать место');await click('Войти, когда будет место');
+  if(mode==='move')a.voice('1','60');
+  if(mode==='expire')a.add(1800001);
+  if(mode==='cancel')await click('Отключить автовход');
+  a.voice('3',null);await flush();a.voice('3','50');a.voice('3',null);await flush();
+  assert.deepEqual(orders,mode==='join'?['1 join 10 50 50 0']:[]);
+ }
+});
+
+test('Цель ждёт свободное место, не возвращает после выхода и снимается по клику',async()=>{
+ const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+ const click=async label=>a.poll(a.model().users[0].menu.find(b=>b.label===label).onPress);
+ await click('Следовать за участником');
+ a.voice('1',null);await a.poll();assert.deepEqual(orders,[]);
+ a.events.channelCreate({guild_id:'10',id:'50',type:2,user_limit:2});
+ a.voice('3','50');a.voice('2','50');await a.poll();assert.deepEqual(orders,[]);
+ a.voice('3',null);await a.poll();a.voice('2','50',{self_mute:true});await a.poll();
+ assert.deepEqual(orders,['1 join 10 50 2 0']);
+ await a.poll(a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label==='Остановить следование').onPress);a.voice('2','60');await a.poll();assert.equal(orders.length,1);
+});
+test('Следование сбрасывается при перерыве и не восстанавливается из фокуса',async()=>{
+ const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='Следовать за участником').onPress);
+ a.add(61000);a.voice('2','40');await a.poll();a.voice('2','60');await a.poll();
+ assert.deepEqual(orders,[]);
+});
+test('Обычный фокус не разрешает автоматический вход',async()=>{
+ const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='В фокус').onPress);
+ a.voice('2','60');await a.poll();assert.deepEqual(orders,[]);
+});
+test('Подписки сохраняют запрос клиента, добавляют до десяти серверов и сбрасываются при смене аккаунта',async()=>{
+ let send,removed=false;
+ const a=await boot({},false,{here:()=>({userId:'1'}),sql:async()=>[],onSend:(op,fn)=>{assert.equal(op,37);send=fn;return ()=>{removed=true}}});
+ for(let i=10;i<=24;i++)a.events.guildCreate({id:String(i),name:'Test'});
+ const first={subscriptions:{10:{threads:false,channels:{1:[[0,99]]}}},other:true};
+ const next=send(first);
+ assert.equal(Object.keys(first.subscriptions).length,1);
+ assert.equal(next.other,true);assert.deepEqual(next.subscriptions[10],first.subscriptions[10]);
+ assert.equal(Object.keys(next.subscriptions).length,11);
+ assert.equal(Object.keys(send(first).subscriptions).length,5);
+ assert.equal(send(first),undefined);
+ a.add(900001);assert.equal(Object.keys(send(first).subscriptions).length,11);
+ a.change();assert.equal(send(first),undefined);a.unload();assert.ok(removed);
+});
+test('При отключённых фоновых подписках пакеты клиента не меняются',async()=>{
+ let send;
+ const a=await boot({radar_1:{people:{},log:[],disableBackground:true}},false,{here:()=>({userId:'1'}),onSend:(op,fn)=>{send=fn;return ()=>{}}});
+ a.events.guildCreate({id:'30',name:'Test'});
+ assert.equal(send({subscriptions:{20:{threads:true}}}),undefined);
+});
+test('Группы по четыре ждут ответы, при 429 следующая группа не стартует',async()=>{
+ const calls=[],replies=[];
+ const a=await mod({patch:async url=>{calls.push(url);return new Promise(r=>replies.push(r))}});
+ a.click('Сервис');await flush();
+ a.sections().find(s=>s.title==='Участников за один шаг').onChange('4');
+ a.click('В голосе');for(let n=3;n<8;n++)a.voice(String(n),'30');await flush();
+ await a.approve('Всех ко мне');
+ assert.equal(calls.length,4);
+ replies[0]({ok:false,status:429,json:()=>({retry_after:12})});
+ for(const resolve of replies.slice(1))resolve({ok:true});
+ await flush();assert.equal(calls.length,4);assert.match(a.text(),/пауза 12/);
+});
+test('Уведомление не подключает в старый канал после смены комнаты',async()=>{
+ const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+ const bell=a.model().users[0].menu.find(b=>b.label==='Уведомлять');await a.poll(bell.onPress);
+ a.voice('2','30');await a.poll();const join=a.model().notices[0].join;
+ assert.ok(join);a.voice('2','40');await a.poll(join.onPress);assert.deepEqual(orders,[]);
 });

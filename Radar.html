@@ -163,6 +163,142 @@ body.logView .factGrid .fact{padding:7px 10px}
 body.home .room .live{display:inline-flex}
 body.home .person .room .tag{white-space:nowrap;flex:none}
 
+/* VoiceRadar-Discord e730ae7, list.css and screenshots. Layout adapted for WebView2. */
+body.home,body.logView{--dim:#8184ab;font-family:"gg sans","Segoe UI",sans-serif;border-radius:16px;background:radial-gradient(ellipse 70% 56% at 0 0,#101121,transparent 95%),#08080b}
+body.home .person .ava:after{display:none}
+body.home .person .ava img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+body.home .person .groups .ico svg{transform:none;fill:none}
+body.home .person .groups .ico:disabled{opacity:.32;cursor:not-allowed;background:none}
+body.home .person .groups .ico:not(:disabled):hover{background:#383944;color:white}
+body.home .person .device{display:inline-flex;color:#32ad63;align-items:center}
+body.home .person .device svg{width:13px;height:13px}
+body.home .room .place{background:#14201f;color:#53ba79;cursor:default}
+body.home .room .clickRoom{cursor:pointer}
+body.home .room .clickRoom:hover{background:#19372c}
+body.home .room .place svg:not(:first-child){color:#8689ac}
+body.home #min{display:grid;place-items:center}
+body.home #min svg{width:18px;height:18px}
+body.home .logo,body.home #min,body.home .device{flex:none}
+body.home .person .id{align-items:center}
+body.home .person .name{color:#e2e2ec}
+body.home .person .here{background-color:#0d0d11}
+body.home .person.here{background:linear-gradient(90deg,#15162a,transparent 45%),#0d0d11}
+body.home .room .live{background:#da373c}
+body.home .person .group .ico.on{background:#5865f2}
+body.home .person .group .ico.on svg{color:white}
+body.home footer .danger{border-color:#572327;color:#fa6969}
+body.home #list{scrollbar-width:none}
+body.home #list:hover{scrollbar-width:thin}
+body.home .person .name:hover{text-decoration:underline}
+body.home .tools input:focus{outline:1px solid #5865f2}
+body.home .tools .group button{justify-content:center}
+body.home .person .groups{align-items:center}
+body.home footer button svg,.person .groups svg,.history svg,.room .live svg{flex:none}
+@media(min-width:910px){
+body.home header{height:76px;padding:18px 20px 16px;gap:14px}
+body.home header .logo{height:42px;width:42px;border-radius:12px;color:white;box-shadow:0 8px 22px #5865f249}
+body.home .logo svg{width:22px;height:22px}
+body.home h1{font-size:20px;font-weight:750;letter-spacing:-.55px;line-height:23px;margin:0 0 2px}
+body.home #stats{font-size:12px;line-height:16px}
+body:not(.child) .status.warn{color:#ffd087;background:#261e12;border-color:#533d21}
+body.home header .status{font:600 11px/14px "Segoe UI";height:30px;min-width:71px;text-align:center;padding:7px 11px;margin-left:auto}
+body.home #min{width:34px;height:34px}
+body.home .tools{height:52px;padding:0 20px 12px;gap:10px}
+body.home .tools .group{height:38px;padding:3px;gap:2px;border-radius:10px}
+body.home .tools .group:first-child{min-width:259px}
+body.home .tools .group:last-child{min-width:181px}
+body.home .tools .group button{height:32px;padding:0 12px;font-size:13px;flex:auto;font-weight:550;border-radius:8px}
+body.home .tools .group .on{font-weight:700}
+body.home .tools .count{min-width:32px;height:18px;line-height:18px;font-weight:700;font-size:11px;margin-left:8px}
+body.home .tools input{height:40px;font-size:14px;padding-left:37px;background-size:14px;background-position:12px center;border-radius:10px}
+body.home main{padding:0 20px}
+body.home .slots{height:22px;line-height:16px;font-size:11px}
+body.home .person{padding:9px 10px 9px 14px;gap:14px;border-radius:12px;margin:0 0 6px;height:77px;border-color:#1e1e26;background-color:#0d0d11}
+body.home .person.online{height:84px}
+body.home .person.here:before{width:3px;top:14px;bottom:14px}
+body.home .person .ava{width:44px;height:44px;font-size:18px}
+body.home .person .grow{display:flex;flex-direction:column;gap:3px}
+body.home .person .id{height:18px;gap:7px}
+body.home .person .name{font-size:15.5px;font-weight:700;line-height:18px}
+body.home .person .room{height:20px;margin:0;gap:8px}
+body.home .person:not(.online) .room{height:14px}
+body.home .person .room .place{height:20px;padding:2px 8px 2px 6px;border-radius:7px;gap:6px;font-size:13px;font-weight:600}
+body.home .person .previous{font-size:12.5px}
+body.home .room .place svg{width:14px;height:14px}
+body.home .room .tag{font-size:10px;line-height:14px;height:14px;border-radius:4px;padding:0 6px;font-weight:800}
+body.home .room .tag.live{height:16px;border-radius:5px;padding:0 7px}
+body.home .room .live svg{width:13px;height:13px}
+body.home .lastSeen{height:20px;gap:14px}
+body.home .lastSeen small{font-size:12px}
+body.home .lastSeen .history{font-size:11px;line-height:16px;height:20px;padding:1px 8px;gap:4px;color:#a9aff1}
+body.home .lastSeen .history svg{width:14px;height:14px}
+body.home .person .groups{gap:8px}
+body.home .person .groups .group{height:38px;padding:3px;gap:2px;border-radius:11px}
+body.home .person .groups .ico{width:32px;height:32px;border-radius:8px;color:#d6d6df}
+body.home .person .groups .ico svg{width:18px;height:18px}
+body.home footer{height:59px;padding:0 20px;gap:10px}
+body.home footer button{height:34px;gap:8px;padding:0 12px;font-size:12px;border-radius:10px}
+body.home footer button svg{width:15px;height:15px}
+body.home footer kbd{padding:2px 6px;font-size:12px}
+body.home footer small{font-size:11.5px;margin-right:6px}
+body.home footer .danger{font-size:12px;padding:0 14px}
+}
+@media(min-width:1330px){body.home #side:not(:empty){display:block;width:330px;flex:none;margin-left:24px}}
+@media(min-width:710px){
+body.logView main{padding:16px 20px 0}
+body.logView #list{scrollbar-width:none}
+body.logView .factHead{height:48px;margin:0 0 16px;gap:12px}
+body.logView .factHead .ava{width:46px;height:46px}
+body.logView .factHead strong{font-size:17px}
+body.logView .factHead small{font-size:11px}
+body.logView .backX{width:32px;height:32px;font-size:20px}
+body.logView .nowChannel{min-height:75px;margin-bottom:14px;border-left-width:3px;padding:9px 16px;border-radius:12px}
+body.logView .nowChannel b{font-size:15px;line-height:19px}
+body.logView .nowChannel small{font-size:11px;font-weight:700}
+body.logView .factGrid{gap:8px;margin-bottom:8px}
+body.logView .factGrid .fact{min-height:80px;min-width:0;padding:8px 12px;border-radius:10px}
+body.logView .fact small,body.logView .places small{display:block;font-size:11px;line-height:15px}
+body.logView .fact strong{font-size:14px;line-height:19px;display:block;margin:1px 0}
+body.logView .fact>* ,body.logView .places b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.logView .places{min-height:81px;border-radius:10px;padding:8px 12px;gap:4px}
+body.logView .places b{font-size:14px}
+body.logView .filters{padding:13px 0 0;font-size:11px}
+body.logView .timeline .line{grid-template-columns:52px minmax(0,1fr);padding-left:16px}
+body.logView .line .desc,body.logView .line time{font-size:12px}
+body.logView .timeline .line:before{height:8px;width:8px}
+}
+body.home .logo:focus{outline:none}
+body.home .logo:focus-visible:hover{outline:1px solid #a9b1ff}
+body.home .person .name{border:0;line-height:1.08}
+body.home .person .groups .ico{font-weight:500}
+body.home .person.here{background:linear-gradient(90deg,#151628,transparent 45%),#0d0d11}
+body.home .person .room .place{color:#50ae71}
+body.home .person .groups .ico:disabled{opacity:.32}
+body.home .lastSeen .history{font-weight:600}
+body.home .lastSeen .history:hover{background:#232748}
+body.home .tools .group .count.green{background:#3b9d61}
+body.home .logo svg{color:#e0e2ff}
+body.home,body.logView{-webkit-font-smoothing:antialiased}
+body.logView .factHead .ava{flex:none}
+body.logView .factHead>.grow{display:grid;gap:3px}
+body.logView .factHead .backX{font-weight:400}
+@media(min-width:910px){
+body.home .tools .group:first-child{flex:0 0 345px}
+body.home .tools .group:last-child{flex:0 0 181px}
+body.home .tools .group:first-child button{padding:0 8px}
+html[lang=ru] body.home .tools .group:first-child button{padding:0 4px;letter-spacing:-.15px;font-size:12px}
+html[lang=ru] body.home .tools .group:first-child .count{min-width:24px;margin-left:4px;padding:0 4px}
+body.home .tools .group:last-child button{flex:1 0 auto}
+body.home footer button:nth-child(1){width:216px}
+body.home footer button:nth-child(2){width:151px}
+body.home footer button:nth-child(3){width:96px}
+body.home footer button:nth-child(-n+3){padding:0 6px;justify-content:center}
+body.home .person .id{height:17px}
+body.home footer .danger{min-width:126px}
+body.home .person .grow{gap:3px;transform:translateY(-1px)}
+body.home .person .groups .ico{border-radius:8px}
+}
+
 </style>
 <header><div class="logo"><svg width="29" height="29" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="1.5"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="7" opacity=".65"/><path d="M14 14L24 5"/><path d="M14 14V3A11 11 0 0 1 22 6Z" fill="#ffffff49" stroke="none"/><circle cx="14" cy="14" r="2" fill="white"/></svg></div><div class="grow"><h1>Voice Radar</h1><small id="stats">Ожидание Phoenix…</small></div><span class="status">● &nbsp; Подключено</span><button id="health">⌁</button><button id="alerts">♢</button><button id="options" title="Окно и звук">⚙</button><button id="min" title="Свернуть">—</button></header>
 <div class="tools" id="tools"></div><main><article id="list"></article><aside id="side"></aside></main><footer id="foot"></footer><dialog id="prefs"></dialog><div id="toast"></div>
@@ -215,19 +351,24 @@ function factsCard(f){
  if(f.peers.length){const p=el('div','row');p.title=f.peers.map(u=>u.name).join(', ');for(const u of f.peers)p.append(Number.isInteger(u.onPress)?btn(u.name,()=>act(u.onPress),'peer'):el('small','',tr(u.name)));channel.append(p)}
  group.append(channel);
  const grid=el('div','factGrid');
- for(const [name,value] of [[L('Последняя встреча','Last time with you'),f.seen],[L('Встреч за неделю','Meetings this week'),String(f.meetings)],[L('Входов и переходов','Joins and moves'),String(f.joins)],[L('Аккаунт создан','Account made'),f.created],[tr('Всего вместе'),f.total],[L('Статус','Status'),translated(f.status)]]){
- const cell=el('div','fact');cell.append(el('small','',name),el('strong','',value||'—'));grid.append(cell)
+ const sharedNames=f.servers?.length?f.servers:f.places||[];
+ const server=f.channel?.split(' / ')[0]||'';
+ const rows=[
+  [L('Последняя встреча','Last time with you'),f.seen,f.total?tr('Всего вместе')+' · '+f.total+' · '+L('Встреч','Meetings')+' '+f.meetings:''],
+  [L('За неделю','This week'),String(f.joins),L('входов и переходов','joins and moves')],
+  [L('Статус','Status'),translated(f.status),translated(f.flags)],
+  [L('Аккаунт создан','Account made'),f.created?.split('-').reverse().join('.'),''],
+  [L('Текущий сервер','Member of the server they are in'),server,f.joined?L('с ','since ')+f.joined:''],
+  [L('В друзьях','Friend'),f.friend===undefined?'—':f.friend?L('да','yes'):L('нет','no'),'']
+ ];
+ for(const [name,value,extra] of rows){
+   const cell=el('div','fact');cell.append(el('small','',name),el('strong','',value||'—'));
+   if(extra)cell.append(el('small','',extra));cell.title=[name,value,extra].filter(Boolean).join(' · ');grid.append(cell)
  }
- if(f.joined||f.friend!==undefined||f.servers?.length){
-   const meta=el('div','places');
-   if(f.joined)meta.append(el('div','',L('На сервере с ','Member since ')+f.joined));
-   if(f.friend!==undefined)meta.append(el('div','',L('В друзьях · ','Friend · ')+(f.friend?L('Да','Yes'):L('Нет','No'))));
-   if(f.servers?.length)meta.append(el('small','',L('Общие серверы из кэша · ','Cached shared servers · ')+f.servers.join(', ')));
-   group.append(grid,meta)
- }else group.append(grid);
- if(!f.servers?.length && f.places?.length && child==='main'&&model.history){
-   const shared=el('div','places');shared.append(el('small','',L('Общие серверы по встречам · ','Shared servers in the log · ')+f.places.length),el('b','',f.places.join('   ·   ')),el('small','',L('Здесь показаны только серверы из истории совместных звонков.','Only servers from your recorded calls are shown.')));group.append(shared)
- }
+ group.append(grid);
+ const shared=el('div','places');
+ shared.append(el('small','',L('Общие серверы · известно ','Shared servers · at least ')+sharedNames.length),el('b','',sharedNames.join('   ·   ')||'—'),el('small','',L('Данные из кэша и истории встреч. Общих серверов может быть больше.','Discord has only sent part of the member lists, so there may be more')));
+ shared.title=sharedNames.join(', ');group.append(shared);
  if(f.left&&child!=='main')group.append(el('small','',L('Последний выход · ','Last departure · ')+f.left));
  return group
 }
@@ -235,7 +376,7 @@ function alertGroups(m){
  const groups=[];
  for(const a of m.notices||[]){
   const g=groups.at(-1);
-  if(g&&g.channel&&a.channel&&g.at-a.at<5000)g.items.push(a);
+  if(g&&(g.channel||g.join)&&(a.channel||a.join)&&g.at-a.at<5000)g.items.push(a);
   else groups.push({...a,items:[a]})
  }
  return groups
@@ -247,7 +388,7 @@ function alertCard(g,compact){
  for(const a of g.items.slice(0,compact?3:30)){
    panel.append(el('div','desc',(g.items.length>1?a.title+' · ':'')+translated(a.body)));
    const row=el('div','row');
-   for(const [k,t] of [['open','История'],['channel','Открыть канал']])if(a[k])row.append(btn(t,()=>{
+   for(const [k,t] of [['open','История'],['join',L('Войти','Join')],['channel','Открыть канал']])if(a[k])row.append(btn(t,()=>{
     const item=model.notices.find(x=>x.key===a.key);if(item?.[k]){act(item[k].onPress);send('show')}
    }));
    if(row.children.length)panel.append(row)
@@ -273,6 +414,11 @@ function renderChild(){
  const open=[...list.querySelectorAll('details')].map(e=>e.open);
  list.replaceChildren();$('foot').replaceChildren();
  if(child==='health'){
+   list.append(el('div','healthLine',L('Вход и локальная громкость · ','Join and local volume · ')+(state.voiceOnline?L('модуль подключён','module connected'):L('нет модуля','module unavailable'))));
+   if(state.voiceOnline){
+     const reasons={connected:L('есть голосовое подключение','connected'),disconnected:L('доступен, вне звонка','available, no call'),engine:L('ошибка команды voice_state','voice_state failed'),unsupported:L('клиент не предоставил доступ к голосовым командам','voice commands unavailable'),invalid:L('ошибка параметров','invalid arguments')};
+     list.append(el('div','healthLine','Voice API · '+(reasons[state.voiceProbe]||L('нет результата проверки','not verified'))));
+   }
    for(const line of m.health){const b=el('div','healthLine',translated(line));list.append(b)}
    $('foot').append(...m.healthActions.map(a=>action(a)));
  }else if(child==='alerts'){
@@ -375,28 +521,77 @@ function card(s,buttons){
  const ago=n===null||n===undefined?'':n<1?L('только что','just now'):n<60?L(n+' мин. назад',n+'m ago'):n<1440?L(Math.floor(n/60)+' ч. назад',Math.floor(n/60)+'h ago'):L(Math.floor(n/1440)+' дн. назад',Math.floor(n/1440)+'d ago');
  when.append(el('small','',ago?L('виделись ','seen ')+ago:tr('Нет совместных встреч')));
  const hist=buttons.find(b=>b.label==='История');
- if(hist){const h=action(hist);h.className='history';h.textContent=L('история','history');h.prepend(glyph('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M12 7v5l3 2'));when.append(h)}
+ if(hist){const h=action(hist);h.className='history';h.textContent=L('история','history');h.prepend(art('Info'));when.append(h)}
  const room=el('div','room'),spot=el('div',s.online?'place':'previous');
- spot.append(el('span','channelText',s.online?place.replace(/^● /,''):tr(place)));
- if(s.online)spot.prepend(glyph('M3 9h3l5-4v14l-5-4H3z M15 8q4 4 0 8 M18 5q7 7 0 14'));
+ spot.append(el('span','channelText',s.online?place.replace(/^● /,'').replace(/ чел\.$/,''):tr(place)));
+ if(s.online)spot.prepend(art('Speaker'));
+ if(s.online){
+  if(details.some(x=>x.includes('звук выкл')))spot.append(art('Deaf'));
+  else if(details.some(x=>x.includes('микрофон выкл')))spot.append(art('MicOff'));
+  if(details.some(x=>x.includes('камера')))spot.append(art('Camera'));
+ }
  if(s.withMe)spot.append(el('span','tag',L('С ВАМИ','WITH YOU')));
- room.append(spot);if(s.live){const live=liveButton(s);live.prepend(glyph('M3 6h12v12H3z M15 10l6-4v12l-6-4z'));room.append(live)}
+ room.append(spot);if(s.live){const live=liveButton(s);live.prepend(art('Stream'));room.append(live)}
  info.dataset.tip=[place,...details].join(' · ');info.append(name,room,when);
  const groups=el('div','groups'),voice=el('div','group'),controls=el('div','group');
  const all=[...s.actions,...buttons];
- const join=s.menu?.find(b=>b.label==='Войти в голосовой канал');
- if(join){const enter=action(join);enter.className='ico';enter.replaceChildren(glyph(paths['Открыть канал']));describe(enter,L('Войти в голосовой канал','Join voice channel'));voice.append(enter)}
- const extra=all.find(b=>b.label.startsWith('Ждать'));if(extra){const wait=action(extra);wait.className='ico';wait.replaceChildren(glyph('M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 7v5l4 2'));describe(wait,extra.label);voice.append(wait)}
+ const find=label=>[...all,...s.menu||[]].find(a=>a.label===label);
+ function tool(host,type,item,label){
+   const node=item?action(item):el('button');
+   describe(node,tr(item?.label||label));node.classList.add('ico');node.disabled=!item;
+   node.replaceChildren(art(type));host.append(node);return node
+ }
+ const join=find('Войти в голосовой канал'),wait=all.find(b=>b.label.startsWith('Ждать'));
+ const enter=tool(voice,wait?'Clock':'Join',wait||join,L('Вход недоступен','Join unavailable'));
+ if(!enter.disabled){spot.onclick=()=>enter.click();spot.classList.add('clickRoom')}
+ if(s.online){
+  tool(voice,'Pull',find('Ко мне'),L('Ко мне','Move to my channel'));
+  tool(voice,'Magnet',find('Магнит'),L('Магнит','Magnet'));
+  const muteAction=find('Мут сервера')||find('Снять мут');
+  const mic=tool(voice,'MicOff',muteAction||find('Локальный мут'),L('Микрофон','Mute'));
+  if(!muteAction&&!mic.disabled){describe(mic,L('Локальный звук','Local audio'));mic.onclick=()=>{const rect=mic.getBoundingClientRect();openActions(s,rect.left,rect.bottom)}}
+ }
  s.arrange=buttons.filter(b=>['↑','↓','Наверх'].includes(b.label));
- for(const label of ['Открыть канал','Состав','Копировать ссылку']){
-  if(join&&label==='Открыть канал')continue;const x=all.find(b=>b.label===label);if(x)voice.append(action(x,true))
- }
- for(const test of [/^(Открепить|Закрепить)$/, /^Уведом/, /фокус/]){
-   const x=all.find(b=>test.test(b.label));if(x)controls.append(action(x,true))
- }
- if(s.remove){const trash=action(s.remove,true);trash.classList.add('trash');controls.append(trash)}
- if(voice.childElementCount)groups.append(voice);
+ if(find('Состав'))s.arrange.unshift(find('Состав'));
+ tool(controls,'Pin',find('Закрепить')||find('Открепить'));
+ tool(controls,'Bell',find('Уведомлять')||find('Уведомления ✓'));
+ tool(controls,'Target',find('Следовать за участником')||find('Остановить следование')||find('В фокус')||find('Снять фокус'));
+ tool(controls,'Trash',s.remove,'Удалить из радара').classList.add('trash');
+ groups.append(voice);
  groups.append(controls);attachMenu(r,s);r.append(a,info,groups);return r
+}
+// SVGs adapted from MrTopQ/VoiceRadar-Discord components/icons.tsx (e730ae7).
+// Copyright (c) 2024 Vendicated and contributors. GPL-3.0-or-later.
+const radarArt={
+ "Radar": "<circle cx=\"12\" cy=\"12\" r=\"9\" stroke=\"currentColor\" stroke-width=\"1.6\" opacity=\"0.5\" /> <circle cx=\"12\" cy=\"12\" r=\"5\" stroke=\"currentColor\" stroke-width=\"1.6\" opacity=\"0.75\" /> <circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"currentColor\" /> <path d=\"M12 12 L20 7\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" />",
+ "Pin": "<path d=\"M14.5 3 21 9.5l-2.3 2.3-1-.3-3.5 3.5.4 3.2L12 20.8 8.4 17.2 3.6 21 3 20.4l3.8-4.8L3.2 12l2.6-2.6 3.2.4 3.5-3.5-.3-1L14.5 3Z\" fill=\"currentColor\" />",
+ "Bell": "<path d=\"M12 3a5.5 5.5 0 0 0-5.5 5.5v3L5 14.5h14L17.5 11.5v-3A5.5 5.5 0 0 0 12 3Z\" fill=\"currentColor\" /> <path d=\"M10 17a2 2 0 0 0 4 0\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" />",
+ "Target": "<circle cx=\"12\" cy=\"12\" r=\"7.5\" stroke=\"currentColor\" stroke-width=\"1.7\" /> <circle cx=\"12\" cy=\"12\" r=\"2.5\" fill=\"currentColor\" /> <path d=\"M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" />",
+ "Join": "<path d=\"M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <path d=\"M4 12h10M10.5 8.2 14.5 12l-4 3.8\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+ "MicOff": "<path d=\"M15 9V6a3 3 0 0 0-5.8-1.1M9 9v3a3 3 0 0 0 4.7 2.5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <path d=\"M18 12a6 6 0 0 1-9.3 5M6 12v-1\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <path d=\"M4 3.5 20.5 20\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" />",
+ "Deaf": "<path d=\"M5 14v-2a7 7 0 0 1 11.3-5.5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <path d=\"M19 11.2V14\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <rect x=\"3\" y=\"13\" width=\"3.6\" height=\"6\" rx=\"1.6\" fill=\"currentColor\" /> <rect x=\"17.4\" y=\"13\" width=\"3.6\" height=\"6\" rx=\"1.6\" fill=\"currentColor\" /> <path d=\"M3.5 3.5 20.5 20.5\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" />",
+ "Speaker": "<path d=\"M5 9.5h3L12 6v12l-4-3.5H5v-5Z\" fill=\"currentColor\" /> <path d=\"M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" />",
+ "Clock": "<circle cx=\"12\" cy=\"12\" r=\"8.5\" stroke=\"currentColor\" stroke-width=\"1.8\" /> <path d=\"M12 7.5V12l3 2\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+ "Magnet": "<path d=\"M4 11a8 8 0 0 1 16 0v3h-4.5v-3a3.5 3.5 0 0 0-7 0v3H4v-3Z\" fill=\"currentColor\" /> <rect x=\"4\" y=\"15.5\" width=\"4.5\" height=\"4.5\" rx=\"1\" fill=\"currentColor\" opacity=\"0.75\" /> <rect x=\"15.5\" y=\"15.5\" width=\"4.5\" height=\"4.5\" rx=\"1\" fill=\"currentColor\" opacity=\"0.75\" />",
+ "Pull": "<circle cx=\"8\" cy=\"8\" r=\"3.4\" fill=\"currentColor\" /> <path d=\"M2.6 19c0-3 2.4-5 5.4-5s5.4 2 5.4 5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <path d=\"M22 12h-6M18.5 8.5 22 12l-3.5 3.5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+ "Trash": "<path d=\"M4 6.5h16M9.5 6.5V4.8h5v1.7M6.5 6.5 7.4 20h9.2l.9-13.5\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />",
+ "Camera": "<rect x=\"2.5\" y=\"6\" width=\"13\" height=\"12\" rx=\"2.5\" fill=\"currentColor\" /> <path d=\"M17 10.5 21.5 8v8l-4.5-2.5v-3Z\" fill=\"currentColor\" />",
+ "Stream": "<rect x=\"2.5\" y=\"5\" width=\"14\" height=\"10\" rx=\"2\" fill=\"currentColor\" /> <path d=\"M18.5 9 22 6.7v10.6L18.5 15V9Z\" fill=\"currentColor\" />",
+ "Info": "<circle cx=\"12\" cy=\"12\" r=\"8.5\" stroke=\"currentColor\" stroke-width=\"1.8\" /> <path d=\"M12 11v5.5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" /> <circle cx=\"12\" cy=\"7.8\" r=\"1.1\" fill=\"currentColor\" />",
+ "Search": "<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\" stroke=\"currentColor\" stroke-width=\"2\" /> <path d=\"m15.5 15.5 5 5\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" />",
+ "Close": "<path d=\"M6 6l12 12M18 6 6 18\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" />",
+ "Mic": "<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\" stroke=\"currentColor\" stroke-width=\"1.8\" /> <path d=\"M6 11.5a6 6 0 0 0 12 0M12 17.5V21\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" />",
+ "Keyboard": "<rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2.5\" stroke=\"currentColor\" stroke-width=\"1.8\" /> <path d=\"M6.5 10h1M10 10h1M13.5 10h1M17 10h.5M8 14h8\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" />",
+ "Gear": "<path d=\"M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.5h-3.4l-.5-2.5-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9.5-2.4Z\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linejoin=\"round\" /> <circle cx=\"12\" cy=\"12\" r=\"2.8\" stroke=\"currentColor\" stroke-width=\"1.7\" />",
+ "desktop": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path d=\"M4 2.5c-1.103 0-2 .897-2 2v11c0 1.104.897 2 2 2h7v2H7v2h10v-2h-4v-2h7c1.103 0 2-.896 2-2v-11c0-1.103-.897-2-2-2H4Zm16 2v9H4v-9h16Z\" fill=\"currentColor\"/></svg>",
+ "mobile": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 1000 1500\"><path d=\"M 187 0 L 813 0 C 916.277 0 1000 83.723 1000 187 L 1000 1313 C 1000 1416.277 916.277 1500 813 1500 L 187 1500 C 83.723 1500 0 1416.277 0 1313 L 0 187 C 0 83.723 83.723 0 187 0 Z M 125 1000 L 875 1000 L 875 250 L 125 250 Z M 500 1125 C 430.964 1125 375 1180.964 375 1250 C 375 1319.036 430.964 1375 500 1375 C 569.036 1375 625 1319.036 625 1250 C 625 1180.964 569.036 1125 500 1125 Z\" fill=\"currentColor\"/></svg>",
+ "web": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93Zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39Z\" fill=\"currentColor\"/></svg>",
+ "embedded": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 50 50\"><path d=\"M14.8 2.7 9 3.1V47h3.3c1.7 0 6.2.3 10 .7l6.7.6V2l-4.2.2c-2.4.1-6.9.3-10 .5zm1.8 6.4c1 1.7-1.3 3.6-2.7 2.2C12.7 10.1 13.5 8 15 8c.5 0 1.2.5 1.6 1.1zM16 33c0 6-.4 10-1 10s-1-4-1-10 .4-10 1-10 1 4 1 10zm15-8v23.3l3.8-.7c2-.3 4.7-.6 6-.6H43V3h-2.2c-1.3 0-4-.3-6-.6L31 1.7V25z\" fill=\"currentColor\"/></svg>"
+};
+function art(k){
+ const node=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ node.setAttribute('viewBox','0 0 24 24');node.setAttribute('fill','none');node.setAttribute('aria-hidden','true');
+ node.innerHTML=radarArt[k];return node
 }
 function glyph(d){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -423,12 +618,12 @@ function draw(m){
  document.body.classList.toggle('home',home);document.body.classList.toggle('logView',historyView);
  $('stats').textContent=L(m.count+' в списке, '+m.online+' сейчас в голосе.',m.count+' people in the list, '+m.online+' in voice right now.');
  $('stats').dataset.tip=m.channel;
- document.querySelector('.status').textContent=L('●   готов','●   ready');
+
  const tabs=el('div','group');
- for(let i of [1,0]){let b=action(m.nav[i]);b.textContent=i?L('Закреплённые','Pinned'):L('Недавние','Recent');b.append(el('span','count',i?m.pins:m.count));if(i===0)b.append(el('span','count green',m.online));tabs.append(b)}
+ for(let i of [1,0]){let b=action(m.nav[i]);b.textContent=i?L('Закреплённые','Pinned'):L('Недавние','Recent');b.append(el('span','count',i?m.pins:m.count));b.append(el('span','count green',i?m.pinsOnline||0:m.online));tabs.append(b)}
  tools.append(tabs);
  if(!m.muteAuto){m.muteAuto=m.sections.find(s=>s.title==='Выключать микрофон перед автопереходом')||{value:false,title:'Сервис'};m.capacity=15;m.used=m.count-m.pins} if(home){let free=Math.max(0,m.capacity-m.used);list.append(el('div','slots',L('Свободно мест · '+free,free+' free slots')))}
- if(!home&&!historyView)tabs.append(action(m.nav[2]));
+ if(!historyView)tabs.prepend(action(m.nav[2]));
 
  if(reset){list.classList.remove('enter');void list.offsetWidth;list.classList.add('enter')}
  if(m.facts)list.append(factsCard(m.facts));
@@ -445,8 +640,8 @@ function draw(m){
    list.append(wrap);box=null;continue
  }
  if(s.type==='entry' && m.facts){for(const src of s.images||[]){const img=el('img','preview');img.src=src;img.onclick=()=>enlarge(src);list.append(img)}continue}
- if(s.type==='field'){const input=field(s);if(historyView){filters.append(input);continue}if(home)input.placeholder=L('Поиск людей…','Search people...');tools.append(input);if(m.wide&&!home&&m.tab<2&&!m.history){const wide=btn('⌕',()=>act(m.wide.onPress));wide.title=tr('Поиск во всех каналах');tools.append(wide)}continue}
- if(s.type==='switch'&&s.title==='Только в голосовых каналах'){let g=el('div','group');for(const v of [false,true])g.append(btn(v?'● В голосе':'Все',()=>act(s.onToggle,v),s.value===v?'on':''));tools.append(g);continue}
+ if(s.type==='field'){const input=field(s);if(historyView){filters.append(input);continue}if(home)input.placeholder=L('Поиск людей...','Search people...');input.title=L('Имя, ID, канал или ссылка Discord','Name, ID, channel or Discord link');tools.append(input);if(m.wide&&home&&input.value.trim()){const wide=btn('⌕',()=>act(m.wide.onPress));wide.title=tr('Поиск во всех каналах');tools.append(wide)}continue}
+ if(s.type==='switch'&&s.title==='Только в голосовых каналах'){let g=el('div','group');for(const v of [false,true])g.append(btn(v?L('● В голосе','● In voice'):L('Все','Everybody'),()=>act(s.onToggle,v),s.value===v?'on':''));tools.append(g);continue}
  if(s.type==='person'){const bs=[];while(rows[0]?.type==='buttons'&&!rows[0].buttons.some(b=>b.label==='←'))bs.push(...rows.shift().buttons);list.append(card(s,bs));box=null;continue}
  if(historyView && (s.type==='switch'||s.type==='select')){filters.append(control(s));continue}
  if(historyView && !m.confirming && s.type==='buttons' && !s.buttons.some(b=>['←','→','Подтвердить удаление'].includes(b.label))){
@@ -464,7 +659,7 @@ function draw(m){
  for(let src of s.images||[]){const img=el('img','preview');img.src=src;img.onclick=()=>enlarge(src);box.append(img)}
  list.append(box)
  }
- if(m.users.length&&!home&&!historyView){
+ if(m.users.length&&!historyView){
    let pane=el('div','box');pane.append(el('b','',tr('Со мной')+' · '+m.users.length));
    for(const u of m.users)pane.append(sideCard(u));side.append(pane)
  }
@@ -472,13 +667,13 @@ function draw(m){
  if(activeMenu){const s=lookup(activeMenu.id);if(s&&!reset)openActions(s,activeMenu.x,activeMenu.y);else dismiss()}
  if(previewTarget)showHover(lookup(previewTarget.id));
  const mute=btn(L('Мут при автопереходе','Mute mic on auto-join'),()=>Number.isInteger(m.muteAuto.onToggle)?act(m.muteAuto.onToggle,!m.muteAuto.value):act(m.nav[3].onPress),'muteAuto');
- mute.prepend(glyph('M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4'));
+ mute.prepend(art('Mic'));
  mute.append(el('kbd','',m.muteAuto.value?L('ДА','YES'):L('НЕТ','NO')));describe(mute,tr(m.muteAuto.title));
- const key=btn(L('Клавиши','Hotkey'),prefs);key.prepend(glyph('M2 5h20v14H2zM6 10h1m3 0h1m3 0h1m3 0h1M8 14h8'));key.append(el('kbd','',state.primary||m.hotkey));
- const settings=btn(L('Настройки','Settings'),prefs);settings.prepend(glyph('M12 2l9 5v10l-9 5-9-5V7z M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0'));
+ const key=btn(L('Клавиши','Hotkey'),prefs);key.prepend(art('Keyboard'));key.append(el('kbd','',state.primary||m.hotkey));
+ const settings=btn(L('Настройки','Settings'),prefs);settings.prepend(art('Gear'));
  const summary=L(m.pins+' закреплено, '+m.count+' в списке',m.pins+' pinned, '+m.count+' recent')+', '+m.used+'/'+m.capacity;
  foot.append(mute,key,settings,el('div','grow'),el('small','',summary));
- if(m.clearRadar&&m.tab!==3&&m.count){const clear=action(m.clearRadar);clear.className='danger';clear.prepend(glyph(paths['Удалить из радара']));foot.append(clear)}
+ if(m.clearRadar&&m.tab!==3&&m.count){const clear=action(m.clearRadar);clear.className='danger';clear.prepend(art('Trash'));foot.append(clear)}
  if(!home&&!historyView)foot.prepend(action(m.nav[3]));
 
  list.scrollTop=reset?0:scroll;if(historyView)list.querySelector('[data-action="Подтвердить удаление"]')?.scrollIntoView({block:'center'});
@@ -511,8 +706,17 @@ function openActions(s,x,y){
   left.append(popup.firstChild,el('div','subLabel','Voice Radar   ›'));popup.append(left,right);
  }
  const mod=['Следовать','Магнит','Ко мне','Отключить от звонка','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Перейти сюда'];
+ const levels=items.filter(a=>/^Громкость [0-9]+%$/.test(a.label));
+ if(levels.length){
+   const volume=el('select');volume.style.width='100%';
+   volume.add(new Option(L('Громкость участника','User volume'),''));
+   levels.forEach(a=>volume.add(new Option(a.label.split(' ')[1],a.label)));
+   volume.onchange=()=>{const target=lookup(s.id)?.menu?.find(a=>a.label===volume.value);if(target){dismiss();act(target.onPress)}};
+   left.prepend(volume)
+ }
  let divided=false;
  for(const a of items){
+   if(levels.includes(a))continue;
    if((mod.includes(a.label)||a.label==='Mod View')&&!divided){right.append(el('div','section',tr('МОДЕРАЦИЯ')));divided=true}
    const b=action(a);if(a.label==='Отключить от звонка')b.classList.add('danger');
    if(['Закрепить','Открепить','Уведомлять','Уведомления ✓','В фокус','Снять фокус'].includes(a.label))b.append(el('span','checkmark',a.primary?'✓':''));
@@ -568,8 +772,8 @@ function showHover(s){
 }
 function devices(s,node){
  for(const d of s.devices||[]){
-  const text=el('span','device',({'ПК':'▣','Телефон':'▯','Браузер':'◎','Консоль':'⊞',VR:'◉'})[d]||d);
-  text.title=tr(d);node.append(text)
+  const k=({'ПК':'desktop','Телефон':'mobile','Браузер':'web','Консоль':'embedded'})[d];
+  const icon=el('span','device',k?'':d);if(k)icon.append(art(k));describe(icon,tr(d));node.append(icon)
  }
 }
 function timeline(s){
@@ -609,9 +813,9 @@ function pick(label,items,value,change){
  sel.onchange=()=>change(sel.value);slot.append(el('span','grow',tr(label)),sel);return slot
 }
 function prefs(){
- const p=$('prefs');p.replaceChildren(el('h2','',tr('Окно и звук')),el('div','box',(state.primary||'Alt+2')+(state.alt?L(' · показать или скрыть',' · show or hide'):L(' · занято',' · in use'))));
+ const p=$('prefs');p.replaceChildren(el('h2','',tr('Окно и звук')),el('div','box',(state.primary||'Alt+2')+(!state.globalPrimary?L(' · только в Discord и радаре',' · Discord and radar only'):state.alt?L(' · показать или скрыть',' · show or hide'):L(' · занято',' · in use'))));
  shortcuts(p);p.append(pick('Язык интерфейса',[['auto',L('Как в Discord','Match Discord')],['ru','Русский'],['en','English']],state.choice,send),slider('Масштаб','zoom',100,150,5),slider('Громкость','volume',0,100,1));
- for(let [k,label] of [['top','Поверх других окон'],['sound','Звуковые уведомления'],['balloons','Уведомления Windows'],['hot','Дополнительная клавиша']]){
+ for(let [k,label] of [['globalPrimary',L('Основная клавиша во всех приложениях','Use primary shortcut system-wide')],['top','Поверх других окон'],['sound','Звуковые уведомления'],['balloons','Уведомления Windows'],['hot','Дополнительная клавиша']]){
  let slot=el('div','slot',tr(label));slot.append(btn('',()=>send(k),'switch'+(state[k]?' on':'')));p.append(slot)}
  p.append(pick('Ctrl + Alt +',[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'].map(x=>[x,x]),state.extra.toUpperCase(),v=>send('extra:'+v)));
  const r=el('div','row');for(const [k,t] of [['wav','Выбрать звук'],['test','Тест'],['reset','Сброс'],['center','По центру']])r.append(btn(t,()=>send(k)));
@@ -619,7 +823,7 @@ function prefs(){
  p.append(el('small','',tr(state.custom?'Свой звук':'Стандартный звук')+'  ·  WAV / MP3 / OGG / M4A  ·  5 s'),r,btn('Готово',()=>p.close(),'on'));if(!p.open)p.showModal()
 }
 if(child==='main'){
- const logo=document.querySelector('.logo'),head=document.querySelector('header');
+ const logo=document.querySelector('.logo'),head=document.querySelector('header');logo.replaceChildren(art('Radar'));
  logo.tabIndex=0;logo.setAttribute('role','button');describe(logo,'Меню Voice Radar');
  logo.onclick=()=>{
   if(!model||!state.data)return;
@@ -637,7 +841,7 @@ if(child==='main'){
 }
 
 
-document.querySelector('h1').ondblclick=()=>send('center');$('options').onclick=prefs;$('min').textContent='×';$('min').onclick=()=>send('hide');
+document.querySelector('h1').ondblclick=()=>send('center');$('options').onclick=prefs;$('min').replaceChildren(art('Close'));$('min').onclick=()=>send('hide');
 $('health').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M1 12h5l4-9 4 18 4-9h5"/></svg>';
 $('health').onclick=()=>send('health');$('alerts').onclick=()=>send('alerts');
 chrome.webview.addEventListener('message',e=>{
@@ -653,6 +857,12 @@ chrome.webview.addEventListener('message',e=>{
  document.documentElement.lang=state.lang;
  describe($('health'),tr('Диагностика'));describe($('alerts'),tr('Уведомления'));describe($('options'),tr('Окно и звук'));describe($('min'),tr('Закрыть'));
  const fresh=state.data?.model;
+ const statusBadge=document.querySelector('.status');
+ const ready=state.voiceOnline&&['connected','disconnected'].includes(state.voiceProbe);
+ const waiting=state.voiceOnline&&state.voiceProbe==='unknown';
+ statusBadge.textContent=!fresh?L('●   ожидание','●   waiting'):ready?L('●   готов','●   ready'):waiting?L('●   проверка','●   checking'):fresh?.selfVoice?L('●   без автовхода','●   no auto-join'):L('●   голос недоступен','●   voice unavailable');
+ statusBadge.classList.toggle('warn',!!fresh&&!ready);
+ statusBadge.title=L('Диагностика','Diagnostics');
  if(child!=='main'){
    if(!fresh){send('close');return}
    if(document.activeElement.tagName!=='SELECT')renderChild();

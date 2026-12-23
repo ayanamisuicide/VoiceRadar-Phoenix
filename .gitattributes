@@ -1,0 +1,6 @@
+*.patch -text
+*.exe binary
+*.dll binary
+*.wav binary
+*.png binary
+*.cmd text eol=crlf

@@ -1,0 +1,160 @@
+diff --git a/.gitignore b/.gitignore
+index a7c0c21d..451b08df 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -119,3 +119,6 @@
+ !web/plugins/platform-indicators/
+ !web/plugins/platform-indicators/*.svg
+ !web/plugins/platform-indicators/*.png
++
++!crates/runtime/src/js/voice-state.js
++!crates/runtime/src/js/voice-state.test.cjs
+diff --git a/crates/runtime/phoenix.d.ts b/crates/runtime/phoenix.d.ts
+index 0346a15c..684b1783 100644
+--- a/crates/runtime/phoenix.d.ts
++++ b/crates/runtime/phoenix.d.ts
+@@ -1375,6 +1375,14 @@ declare namespace Phoenix {
+     ): Remover;
+     /// The signed-in user from the app's cache, or null before the first login has synced.
+     me(): Promise<CurrentUser | null>;
++    /// Requires gateway and discord-read. Starts listening on first call.
++    /// Null until an event for the foreground account is observed.
++    voiceState?(): null | {connected: boolean, channel: string | null, guild: string | null,
++      self_mute?: boolean | null, self_deaf?: boolean | null, muted?: boolean | null,
++      self_video?: boolean | null, streaming?: boolean | null};
++    /// Requires discord-write. True means a toggle was requested. Await the gateway confirmation.
++    setSelfMute?(muted: boolean, channel: string): Promise<boolean>;
++    setSelfDeaf?(deaf: boolean, channel: string): Promise<boolean>;
+     /// Toggles mute or deafen, or leaves the voice channel, the way Discord's own buttons do.
+     /// Needs `discord-write`. Desktop on x86-64 and macOS only; rejects elsewhere.
+     voice(action: "toggleMute" | "toggleDeafen" | "leave"): Promise<void>;
+diff --git a/crates/runtime/src/js/mod.rs b/crates/runtime/src/js/mod.rs
+index a911be92..baad1513 100644
+--- a/crates/runtime/src/js/mod.rs
++++ b/crates/runtime/src/js/mod.rs
+@@ -1178,6 +1178,10 @@ fn api<'js>(
+       api.set("stores", stores_object(ctx, plugin)?)?;
+    }
+    api.set("discord", discord_object(ctx, plugin, permissions)?)?;
++   if permissions.allows(Permission::Gateway) && permissions.allows(Permission::DiscordRead) {
++      let install: Function<'js> = ctx.eval(include_str!("voice-state.js"))?;
++      install.call::<_, ()>((api.clone(),))?;
++   }
+    let granted = Arc::clone(permissions);
+    let owner = plugin.to_owned();
+    api.set(
+diff --git a/crates/runtime/src/js/voice-state.js b/crates/runtime/src/js/voice-state.js
+new file mode 100644
+index 00000000..0d30fdd3
+--- /dev/null
++++ b/crates/runtime/src/js/voice-state.js
+@@ -0,0 +1,63 @@
++(function installVoice(p) {
++  "use strict";
++  // Sunbird supplies one object per plugin. No shared account cache.
++  const api = p.discord;
++  let subscribed = false, account = null, current = null, busy = false, pending = null;
++  function reset() { account = null; current = null; pending = null; }
++  function update(v, guild) {
++    const id = p.here()?.userId;
++    if (!id || id !== (v?.user_id ?? v?.member?.user?.id)) return;
++    if (account !== id) reset();
++    account = id;
++    if (v.channel_id === null) {
++      if (guild && current?.guild && guild !== current.guild) return;
++      pending = null;
++      current = { connected: false, guild: null, channel: null };
++      return;
++    }
++    if (!/^[1-9][0-9]{0,19}$/.test(v.channel_id || "")) return;
++    if (pending && (v.channel_id !== pending.channel || v[pending.key] === pending.value)) pending = null;
++    const prior = current?.channel === v.channel_id ? current : null;
++    const flag = (key) => typeof v[key] === "boolean" ? v[key] : prior?.[key] ?? null;
++    current = { connected: true, guild: v.guild_id ?? guild ?? prior?.guild ?? null,
++      channel: v.channel_id, self_mute: flag("self_mute"), self_deaf: flag("self_deaf"),
++      mute: flag("mute"), self_video: flag("self_video"), self_stream: flag("self_stream") };
++  }
++  function batch(d) {
++    const guild = d.guild_id ?? d.id;
++    for (const v of d.voice_states ?? d.updated_voice_states ?? []) update(v, guild);
++    for (const v of d.removed_voice_states ?? []) update({user_id:v.user_id ?? v,channel_id:null},guild);
++  }
++  function watch() {
++    if (subscribed) return;
++    subscribed = true;
++    p.onAccountSwitch(reset);
++    const listen = (key, fn) => { if (p.gateway[key]) p.on(p.gateway[key], fn); };
++    listen("voiceStateUpdate", v => update(v, v.guild_id));
++    listen("voiceStateUpdateBatch", batch);
++    listen("passiveUpdateV2", batch);
++    listen("guildCreate", batch);
++    listen("readySupplemental", d => { reset(); for(const g of d.guilds ?? []) batch(g); });
++  }
++  api.voiceState = () => {
++    watch();
++    if (!account || account !== p.here()?.userId || !current) return null;
++    const {guild,channel,connected,self_mute,self_deaf,mute,self_video,self_stream} = current;
++    return { guild, channel, connected, self_mute, self_deaf, muted: mute, self_video, streaming: self_stream };
++  };
++  // Never toggle a stale or unknown flag. The native voice action checks discord-write.
++  async function setFlag(key, action, value, channel) {
++    const state = api.voiceState();
++    if (typeof value !== "boolean" || !state?.connected || state.channel !== channel ||
++        typeof state[key] !== "boolean" || busy) throw Error("voice state unavailable or changed");
++    if (pending && Date.now() < pending.end) throw Error("voice confirmation pending");
++    if (state[key] === value) return false;
++    busy = true;
++    const request = pending = {key,value,channel,end:Date.now()+10000};
++    try { await api.voice(action); return true; }
++    catch (e) { if (pending === request) pending = null; throw e; }
++    finally { busy = false; }
++  }
++  api.setSelfMute = (value, channel) => setFlag("self_mute","toggleMute",value,channel);
++  api.setSelfDeaf = (value, channel) => setFlag("self_deaf","toggleDeafen",value,channel);
++})
+diff --git a/crates/runtime/src/js/voice-state.test.cjs b/crates/runtime/src/js/voice-state.test.cjs
+new file mode 100644
+index 00000000..e2f3bfec
+--- /dev/null
++++ b/crates/runtime/src/js/voice-state.test.cjs
+@@ -0,0 +1,40 @@
++const test=require('node:test'),assert=require('node:assert/strict');
++const install=require('vm').runInThisContext(require('fs').readFileSync(__dirname+'/voice-state.js','utf8'));
++function boot(){
++ const events={}, calls=[];let userId='100';
++ const discord={voice:async action=>calls.push(action)};
++ install({discord,gateway:new Proxy({},{get:(_,k)=>k}),here:()=>({userId}),
++ on:(key,fn)=>events[key]=fn,onAccountSwitch:fn=>events.switch=fn});
++ const state=()=>discord.voiceState();assert.equal(state(),null);
++ return {discord,events,state,calls,change:id=>{userId=id;events.switch()}};
++}
++test('Only own state, held across partial changes, cleared on account switch',()=>{
++ const {state,events,change}=boot();
++ events.voiceStateUpdate({user_id:'101',channel_id:'20'});assert.equal(state(),null);
++ events.readySupplemental({guilds:[{id:'10',voice_states:[{user_id:'100',channel_id:'20',self_mute:false}]}]});
++ assert.equal(state().guild,'10');assert.equal(state().connected,true);
++ events.voiceStateUpdate({user_id:'100',channel_id:'20',self_video:true});
++ assert.equal(state().self_mute,false);assert.equal(state().self_video,true);
++ events.passiveUpdateV2({guild_id:'11',removed_voice_states:['100']});assert.equal(state().connected,true);
++ events.passiveUpdateV2({guild_id:'10',removed_voice_states:['100']});assert.equal(state().connected,false);
++ change('102');assert.equal(state(),null);
++});
++test('Mute ignores stale channels and rejects missing state, repeated and concurrent toggles',async()=>{
++ const {discord,events,calls}=boot();
++ await assert.rejects(discord.setSelfMute(true,'20'));
++ events.voiceStateUpdateBatch({guild_id:'10',voice_states:[{channel_id:'20',user_id:'100',self_mute:false}]});
++ assert.equal(await discord.setSelfMute(false,'20'),false);
++ await assert.rejects(discord.setSelfMute(true,'30'));
++ const request=discord.setSelfMute(true,'20');await assert.rejects(discord.setSelfMute(true,'20'));
++ assert.equal(await request,true);assert.deepEqual(calls,['toggleMute']);
++});
++test('Deafen waits for confirmation and ignores unrelated guild removals',async()=>{
++ const {discord,events,calls}=boot();
++ const send=flag=>events.voiceStateUpdate({user_id:'100',guild_id:'10',channel_id:'20',self_deaf:flag});
++ send(false);
++ assert.equal(await discord.setSelfDeaf(true,'20'),true);
++ events.passiveUpdateV2({guild_id:'99',removed_voice_states:['100']});
++ await assert.rejects(discord.setSelfDeaf(true,'20'));
++ send(true);assert.equal(await discord.setSelfDeaf(true,'20'),false);
++ assert.deepEqual(calls,['toggleDeafen']);
++});
