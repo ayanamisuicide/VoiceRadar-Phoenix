@@ -639,8 +639,8 @@ sealed class RadarWindow : Form {
         var json=rows.Last().StartsWith("W\t")?rows.Last().Substring(2):null;
         if(!buildReported && json!=null){
             try{
-                var active=json.Contains("\"radarBuild\":9046");
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9046":"legacy");
+                var active=json.Contains("\"radarBuild\":9047");
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9047":"legacy");
                 buildReported=active;
             }catch(IOException){}catch(UnauthorizedAccessException){}
         }

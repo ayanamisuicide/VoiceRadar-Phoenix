@@ -584,10 +584,6 @@ body button.switch::before{transition:transform .39s cubic-bezier(.2,.8,.2,1),ba
 @keyframes peekOpen{from{opacity:0;transform:translateY(5px) scale(.98)}}
 }
 
-body button.sensor{display:inline-grid;place-items:center;flex:none}
-body button.sensor .sensorMark{display:block;width:19px;height:19px;border-radius:50%;background:radial-gradient(circle,#6269ff 0 17%,#0d1130 19% 29%,#757aff 31% 43%,#0d1130 45% 57%,transparent 59%),linear-gradient(145deg,#7485ff,#4944ef);box-shadow:0 0 0 1px #6375ff26;transition:box-shadow .22s}
-body .sideActions button.sensor .sensorMark{width:16px;height:16px}
-body button.sensor:hover .sensorMark,body button.sensor:focus-visible .sensorMark{box-shadow:0 0 0 3px #6276ff25,0 0 12px #5366ff59}
 </style>
 <header><div class="logo"><svg width="29" height="29" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="1.5"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="7" opacity=".65"/><path d="M14 14L24 5"/><path d="M14 14V3A11 11 0 0 1 22 6Z" fill="#ffffff49" stroke="none"/><circle cx="14" cy="14" r="2" fill="white"/></svg></div><div class="grow"><h1>Voice Radar</h1><small id="stats">Ожидание Phoenix…</small></div><span class="status">● &nbsp; Подключено</span><button id="health">⌁</button><button id="alerts">♢</button><button id="options" title="Окно и звук">⚙</button><button id="min" title="Свернуть">—</button></header>
 <div class="tools" id="tools"></div><main><article id="list"></article><aside id="side"></aside></main><footer id="foot"></footer><dialog id="prefs"></dialog><div id="toast"></div>
@@ -913,7 +909,7 @@ function sensorButton(host,id){
  if(typeof id!=='string'||!/^[1-9][0-9]{15,19}$/.test(id)||BigInt(id)>18446744073709551615n)return;
  const b=btn('',()=>send('sensor:'+id),'ico sensor');
  describe(b,L('Discord Sensor · открыть в браузере','Discord Sensor · open in browser'));
- b.append(el('span','sensorMark'));host.append(b);
+ b.append(art('Sensor'));host.append(b);
 }
 function card(s,buttons,old){
  const r=el('div','person'+(s.online?' online':'')+(s.withMe?' here':'')),info=el('div','grow'),name=el('div','id'),a=old && s.avatar && s.avatar===old.avatarUrl?old.firstElementChild:avatar(s);
@@ -1003,6 +999,7 @@ function card(s,buttons,old){
 const symbols={
  Radar:'M20 12a8 8 0 1 1-8-8 M12 12l8-8 M16 12a4 4 0 1 1-4-4',
  Pin:'M13 3l8 8-3 1-4 4-1 4-9-9 4-1 4-4z M8.5 15.5 3 21',
+ Sensor:'M21.5 12A9.5 9.5 0 1 1 12 2.5a9.5 9.5 0 0 1 4.1.93 M17.4 12A5.4 5.4 0 1 1 12 6.6q.66 0 1.28.15 M12 12l8.4-8.4 M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
  Bell:'M5 10a7 7 0 0 1 14 0v3l1.5 2.7Q21 17 19 17H5q-2 0-1.5-1.3L5 13z M9.5 20q2.5 2.4 5 0',
  Target:'M19.5 12a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M12 2v4m0 12v4M2 12h4m12 0h4 M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
  Lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2 M7 10V7a5 5 0 0 1 10 0v3 M12 14v3',
@@ -1225,7 +1222,7 @@ function draw(m){
    list.append(tail);continue
  }
  if(s.type==='lookup'){
-   const wrap=el('div','box'),link=el('input');link.type='url';link.placeholder='https://discord-sensor.com/members/{id}';link.value=s.value;link.maxLength=240;
+   const wrap=el('div','box'),link=el('input');link.type='url';link.placeholder='https://discord-sensor.com/{id}';link.value=s.value;link.maxLength=240;
    const r=el('div','row');r.append(link,btn('Сохранить',()=>{const current=state.data?.model.sections.find(v=>v.type==='lookup');link.blur();if(current&&current.onInput===s.onInput){rev=state.data.rev;act(current.onInput,link.value)}}));
    wrap.append(el('b','',tr(s.title)),el('div','desc',tr('Ссылка откроется в браузере только по клику в меню. Вместо {id} подставится ID участника. Очистите поле для отключения.')),r);
    list.append(wrap);box=null;continue
@@ -1652,7 +1649,7 @@ chrome.webview.addEventListener('message',e=>{
  document.documentElement.lang=state.lang;
  describe($('health'),tr('Диагностика'));describe($('alerts'),tr('Уведомления'));describe($('options'),tr('Окно и звук'));describe($('min'),tr('Закрыть'));
  const fresh=state.data?.model;
- if(child==='main' && fresh && fresh.radarBuild!==9046){
+ if(child==='main' && fresh && fresh.radarBuild!==9047){
    $('list').replaceChildren(el('div','box',L('Завершите Discord через трей и запустите Sunbird снова.','Quit Discord from the tray and restart Sunbird.')));
    $('stats').textContent=L('Старая версия Sunbird-плагина. Полностью перезапустите Discord.','Old plugin loaded. Fully restart Discord.');
    return;

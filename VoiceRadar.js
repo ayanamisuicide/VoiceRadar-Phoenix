@@ -1118,7 +1118,7 @@
     }
     const model={peeks,previous:button("Назад",()=>navigate(past,future)),nextPage:button("Вперёд",()=>navigate(future,past)),selfVoice:!!p.discord?.voice,nativeVoiceState:!!p.discord?.voiceState,
       subscriptionHook:!!stopSubscriptions,bulkSeen,addedGuilds,tab,nav,sections,users,discordLocale,moderator,
-      radarBuild:9046,preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(id=>!db.people[id].pin&&!db.people[id].bell&&id!==db.focus&&!active.has(id)).length,
+      radarBuild:9047,preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(id=>!db.people[id].pin&&!db.people[id].bell&&id!==db.focus&&!active.has(id)).length,
       muteAuto:check("Выключать микрофон перед автопереходом",db.muteOnMove,v=>{db.muteOnMove=v;save();redraw();}),pop:personFacts(popId),popSerial,popKind,accountEpoch:generation,
       facts:personFacts(webProfile||selected),health:diagnostics(),
       healthActions:[button("Скопировать отчёт",copyReport),button("Обновить кэш каналов",()=>void loadChannels(generation))],

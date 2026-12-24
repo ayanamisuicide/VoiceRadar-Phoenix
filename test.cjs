@@ -1101,7 +1101,7 @@ test('Sensor shortcut preserves snowflakes, opens only on click and rejects malf
  const code=html.slice(html.indexOf('function sensorButton('),html.indexOf('function card(s,buttons,old)'));
  const buttons=[],sent=[];
  const render=require('node:vm').runInNewContext(code+';sensorButton',{
-   btn:(_,onclick)=>({onclick,append(){}}),describe(){},el(){},L(){},send:v=>sent.push(v)
+   btn:(_,onclick)=>({onclick,append(icon){assert.equal(icon,"Sensor")}}),describe(){},art:k=>k,L(){},send:v=>sent.push(v)
  });
  const host={append:b=>buttons.push(b)};
  for(const id of ['','01','1234567890123456/','18446744073709551616','1234567890123456?x',1234567890123456])render(host,id);
