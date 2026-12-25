@@ -190,10 +190,10 @@ test('Переход часов назад до события не даёт о�
  assert.equal(a.storage.radar_1.people['2'].total,6000);
  assert.equal(a.storage.history_1_2[0].kind,'gap');
 });
-test('Постраничный просмотр большого списка и возврат на начало',async()=>{
+test('Большой список без разрывов и стрелок',async()=>{
  const a=await boot();a.events.guildCreate({id:'10',voice_states:Array.from({length:110},(_,i)=>({user_id:String(i+10),channel_id:'20',member:{nick:'Имя'+String(i).padStart(3,'0')}}))});
- a.click('В голосе');await flush();assert.match(a.text(),/Найдено · 110/);assert.doesNotMatch(a.text(),/из 0 сохранённых/);assert.match(a.text(),/Имя000/);assert.doesNotMatch(a.text(),/Имя006/);
- a.click('→');await flush();assert.match(a.text(),/Имя006/);a.click('2 / 19');await flush();assert.match(a.text(),/Имя000/);
+ a.click('В голосе');await flush();assert.match(a.text(),/Найдено · 110/);assert.doesNotMatch(a.text(),/из 0 сохранённых/);assert.match(a.text(),/Имя000/);assert.match(a.text(),/Имя109/);
+ assert.ok(!a.sections().some(s=>s.buttons?.some(b=>b.label==='→')));
 });
 async function fullRoom(type=2,limit=2) {
  const a=await boot();
@@ -274,9 +274,9 @@ test('Карточки, значки в шапке и снятие отметк�
 test('Оформление сохраняется, сброс не стирает историю',async()=>{
  const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Сервис');await flush();
  const option=name=>a.sections().find(s=>s.title===name);
- option('Карточек на странице').onChange('4');
+ option('Недавние без закрепления и уведомлений').onChange('25');
  option('Компактные карточки').onToggle(true);await flush();
- const b=await boot(a.storage);assert.equal(a.storage.radar_1.rows,4);
+ const b=await boot(a.storage);assert.equal(a.storage.radar_1.limit,25);
  assert.doesNotMatch(b.text(),/Вместе 0:/);
  b.click('Сервис');await flush();b.click('Сбросить оформление');await flush();
  b.click('Недавние');await flush();assert.equal(b.storage.radar_1.rows,undefined);assert.match(b.text(),/Вместе 0:/);
@@ -288,12 +288,12 @@ test('Ручной порядок закреплений при одинаков
  assert.match(b.sections().find(s=>s.title?.startsWith('★')).title,/★ 3/);
  b.click('↓');await flush();assert.match(b.sections().find(s=>s.title?.startsWith('★')).title,/★ 2/);
 });
-test('История возвращает к поиску на второй странице',async()=>{
+test('История возвращает к поиску без разбивки списка',async()=>{
  const a=await boot();a.voice('1');
  for(let i=2;i<12;i++) a.voice(String(i),'20',{member:{nick:'Имя'+i}});
  await flush();a.sections().find(s=>s.type==='field').onInput('Имя');await flush();
- a.click('→');await flush();a.click('История');await flush();a.click('Назад');await flush();
- assert.equal(a.sections().find(s=>s.type==='field').value,'Имя');assert.match(a.text(),/2 \/ 2/);
+ a.click('История');await flush();a.click('Назад');await flush();
+ assert.equal(a.sections().find(s=>s.type==='field').value,'Имя');assert.match(a.text(),/Имя11/);
 });
 test('Уведомление с аватаром ведёт в историю при нажатии',async()=>{
  const a=await boot();a.menu.onPress({id:'2'});await flush();a.click('Уведомлять');
@@ -678,7 +678,7 @@ test('WebView2 управляет звонком с закрытой панел�
 async function webFixture(config={}){
  let packet,cmd;
  const a=await boot({},false,{...config,fetch:async(url,opt)=>{
-   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)+(config.bridge===false?'':' VOICE')};
    if(url.endsWith('/order')&&config.order)return {ok:true,text:()=>config.order(opt.body)};
    packet=JSON.parse(opt.body.split('\n').at(-1).slice(2));
    const reply=cmd?'OK '+encodeURIComponent(JSON.stringify(cmd)):'OK';cmd=null;
@@ -943,4 +943,171 @@ test('Уведомление не подключает в старый кана�
  const bell=a.model().users[0].menu.find(b=>b.label==='Уведомлять');await a.poll(bell.onPress);
  a.voice('2','30');await a.poll();const join=a.model().notices[0].join;
  assert.ok(join);a.voice('2','40');await a.poll(join.onPress);assert.deepEqual(orders,[]);
+});
+
+test('Avatar survives partial voice updates and clears on explicit null',async()=>{
+ let model;
+ const a=await boot({},false,{fetch:async(url,opt)=>{
+   if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)};
+   model=JSON.parse(opt.body.split('\n').at(-1).slice(2)).model;
+   return {ok:true,text:()=>'OK'};
+ }});
+ const hash='a'.repeat(32);
+ a.events.guildCreate({id:'10',users:[{id:'2',avatar:hash}]});
+ a.voice('1');a.voice('2');await flush();
+ a.tick();await flush();
+ const person=()=>model.sections.find(x=>x.type==='person');
+ assert.equal(person().avatar,'https://cdn.discordapp.com/avatars/2/'+hash+'.png?size=128');
+ a.voice('2','20',{self_mute:true});await flush();a.tick();await flush();
+ assert.ok(person().avatar);
+ a.voice('2','20',{member:{user:{id:'2',avatar:null}},self_mute:false});
+ await flush();a.tick();await flush();
+ assert.ok(!person().avatar);
+});
+test('Window keeps hovered rows and updates the active action on new revisions',()=>{
+ const html=require('fs').readFileSync(__dirname+'/Radar.html','utf8');
+ const js=html.split('<script>')[1].split('</script>')[0];
+ new vm.Script(js);
+ const api=vm.runInNewContext(js.slice(js.indexOf('function commitRows('),js.indexOf('function card('))+
+   '\n({commitRows,updatePerson,refreshControls})',{
+   state:{lang:'ru'},card:()=>({dataset:{},classList:{contains:()=>false}})
+ });
+ const user={id:'123',name:'Alice'};
+ const row=api.updatePerson(null,user,[]);
+ assert.equal(api.updatePerson(row,{...user},[]),row);
+ const host={children:[row],firstElementChild:row,insertBefore(){assert.fail('Moved an unchanged row')}};
+ api.commitRows(host,{children:[row]});
+ const button={onclick:()=>1,isEqualNode:()=>true};
+ const controls=b=>({querySelectorAll:()=>[b]});
+ api.refreshControls(controls(button),controls({onclick:()=>2}));
+ assert.equal(button.onclick(),2);
+});
+test('Window renders all recent users and the activity feed without arrow buttons',async()=>{
+ const a=await webFixture();
+ for(let i=3;i<=19;i++)a.voice(String(i),'20',{member:{nick:'Guest '+i}});
+ await a.poll();
+ assert.equal(a.model().sections.filter(s=>s.type==='person').length,18);
+ const paged=()=>a.model().sections.some(s=>s.buttons?.some(b=>b.label==='→'));
+ assert.equal(paged(),false);
+ await a.poll(a.model().nav[2].onPress);
+ assert.equal(paged(),false);
+ assert.ok(a.model().sections.filter(s=>s.eventName && s.eventDate).length>6);
+});
+test('Window magnet starts directly, returns a member and can undo',async()=>{
+ const calls=[];
+ const a=await webFixture({here:()=>({userId:'1'}),sql:async q=>q.includes('FROM guilds')?[{v:JSON.stringify({owner_id:'1'})}]:[],
+   patch:async (url,body)=>{calls.push([url,body.channel_id]);return {ok:true}}});
+ const menu=label=>a.model().users[0].menu.find(b=>b.label===label).onPress;
+ const press=label=>a.poll(a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress);
+ await a.poll(a.model().nav[3].onPress);
+ await a.poll(a.model().sections.find(s=>s.title==='Модерация на эту сессию').onToggle,true);
+ await a.poll(a.model().nav[0].onPress);
+ await a.poll(menu('Магнит'));
+ assert.ok(!a.model().confirming);
+ assert.equal(calls.length,0);
+ a.voice('2','30');await flush();await a.poll();
+ assert.deepEqual(calls,[['/guilds/10/members/2','20']]);
+ a.voice('2','20');await flush();await a.poll();
+ await a.poll(menu('Отключить магнит'));
+ await press('Вернуть перемещённых');
+ await press('Подтвердить действие');
+ assert.deepEqual(calls[1],['/guilds/10/members/2','30']);
+});
+test('Recent limit accepts arbitrary whole numbers and protects active users',async()=>{
+ const a=await webFixture();
+ await a.poll(a.model().recentLimit.onInput,'17');
+ assert.equal(a.model().capacity,17);
+ for(const bad of ['0','1234','-1','1.5','NaN']){
+   await a.poll(a.model().recentLimit.onInput,bad);
+   assert.equal(a.model().capacity,17);
+ }
+ for(let id=3;id<12;id++){
+   a.voice(String(id));a.add(2000);a.voice(String(id),null);
+ }
+ await a.poll();
+ await a.poll(a.model().recentLimit.onInput,'3');
+ assert.equal(a.model().capacity,3);
+ assert.equal(a.model().used,3);
+ assert.ok(a.storage.radar_1.people['2']);
+ assert.equal(a.storage.radar_1.limit,3);
+});
+test('Window directory grows in place without pagination',async()=>{
+ const a=await webFixture();
+ for(let id=3;id<=90;id++)a.voice(String(id),'30');
+ await a.poll();
+ await a.poll(a.model().nav[5].onPress);
+ const count=()=>a.model().sections.filter(s=>s.id).length;
+ const initial=count();
+ assert.equal(initial,40);
+ await a.poll(a.section('more').onPress);
+ assert.equal(count(),80);
+ await a.poll(a.section('more').onPress);
+ assert.ok(count()>80);
+ assert.ok(!a.section('more'));
+});
+
+test('Room preview, capacity lock, mouse history and explicit join',async()=>{
+ const orders=[];
+ const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
+ a.events.channelCreate({guild_id:'10',id:'50',type:2,user_limit:2});
+ a.voice('3','50');a.voice('2','50',{self_mute:true});await a.poll();
+ const m=a.model();
+ assert.equal(m.peeks['50'].total,2);
+ assert.ok(m.peeks['50'].members.some(u=>u.id==='2'&&u.muted));
+ await a.poll(m.sections.find(v=>v.id==='2').room.onPress);await a.poll();
+ assert.equal(a.model().preview.blocked,'full');
+ await a.poll(a.model().preview.join.onPress);assert.deepEqual(orders,[]);
+ await a.poll(a.model().previous.onPress);assert.equal(a.model().preview,null);
+ await a.poll(a.model().nextPage.onPress);assert.equal(a.model().preview.members.length,2);
+ a.voice('3',null);await a.poll();
+ assert.equal(a.model().preview.blocked,'');
+ await a.poll(a.model().preview.join.onPress);assert.deepEqual(orders,['1 join 10 50 50 0']);
+});
+
+test('Stock Sunbird: one click moves self, then follows within guild without bridge or moderation menu',async()=>{
+ const calls=[];
+ const a=await webFixture({bridge:false,here:()=>({userId:'1'}),sql:async q=>q.includes('FROM guilds')?[{v:'{"owner_id":"1"}'}]:[],
+   patch:async (url,body)=>{calls.push([url,body.channel_id]);return {ok:true}}});
+ const menu=()=>a.model().sections.find(x=>x.id==='2').menu;
+ a.voice('2','30');await a.poll();
+ assert.ok(!menu().some(x=>x.label==='Войти в голосовой канал'));
+ await a.poll(menu().find(x=>x.label==='Следовать за участником').onPress);
+ await a.poll();
+ assert.deepEqual(calls,[['/guilds/10/members/1','30']]);
+ assert.ok(!a.model().moderator&&!a.model().confirming);
+ a.voice('1','30');a.add(5000);a.voice('2','40');await a.poll();
+ assert.deepEqual(calls[1],['/guilds/10/members/1','40']);
+ a.voice('1','40');await a.poll();
+ await a.poll(menu().find(x=>x.label==='Остановить следование').onPress);
+ a.add(5000);a.voice('2','50');await a.poll();assert.equal(calls.length,2);
+ a.voice('1',null);await a.poll();
+ assert.ok(!menu().some(x=>['Следовать за участником','Магнит'].includes(x.label)));
+});
+test('Stock Sunbird: magnet on same channel follows owner, disabled when access denied',async()=>{
+ for(const permitted of [true,false]){
+  const calls=[];
+  const a=await webFixture({bridge:false,here:()=>({userId:'1'}),sql:async q=>q.includes('FROM guilds')?[{v:JSON.stringify({roles:[{id:'10',permissions:permitted?'8':'1024'}]})}]:q.includes('FROM members')?[{v:'{"roles":[]}'}]:[],
+    patch:async (url,body)=>{calls.push([url,body.channel_id]);return {ok:true}}});
+  await a.poll(a.model().users[0].menu.find(x=>x.label==='Магнит').onPress);await a.poll();
+  assert.ok(!a.model().moderator&&!a.model().confirming);
+  assert.equal(a.model().users[0].menu.some(x=>x.label==='Отключить магнит'),permitted);
+  a.voice('1','40');await a.poll();
+  assert.deepEqual(calls,permitted?[['/guilds/10/members/2','40']]:[]);
+ }
+});
+
+test('Sensor shortcut preserves snowflakes, opens only on click and rejects malformed IDs',()=>{
+ const html=require('node:fs').readFileSync(__dirname+'/Radar.html','utf8');
+ const code=html.slice(html.indexOf('function sensorButton('),html.indexOf('function card(s,buttons,old)'));
+ const buttons=[],sent=[];
+ const render=require('node:vm').runInNewContext(code+';sensorButton',{
+   btn:(_,onclick)=>({onclick,append(icon){assert.equal(icon,"Sensor")}}),describe(){},art:k=>k,L(){},send:v=>sent.push(v)
+ });
+ const host={append:b=>buttons.push(b)};
+ for(const id of ['','01','1234567890123456/','18446744073709551616','1234567890123456?x',1234567890123456])render(host,id);
+ assert.equal(buttons.length,0);
+ render(host,'1234567890123456789');render(host,'987654321098765432');
+ assert.equal(sent.length,0);
+ buttons[1].onclick();buttons[0].onclick();
+ assert.deepEqual(sent,['sensor:987654321098765432','sensor:1234567890123456789']);
 });
