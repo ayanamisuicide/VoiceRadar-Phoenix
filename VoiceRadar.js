@@ -83,7 +83,7 @@
   }
   let focusChannel="", eventFilter="all";
   let received = 0, generation = 0;
-  const blank = () => ({people: {}, log: [],lookupSite:"https://discord-sensor.com/members/{id}"});
+  const blank = () => ({people:{},log:[],details:true,byVisit:true,lookupSite:"https://discord-sensor.com/members/{id}"});
   const valid = x => typeof x === "string" && /^\d{1,22}$/.test(x);
   const two = n => String(n).padStart(2, "0");
   function stamp(t) {
@@ -172,6 +172,7 @@
     dirty=true;
   }
   function forget(id,explicit=false) {
+    observedLeaves.delete(id);
     if(explicit && popId===id)popId="";
     if(explicit && (autoMove?.target===id || plan?.target===id)) resetMoves();
     visits.delete(id);meetingVisit.delete(id);
@@ -191,24 +192,29 @@
   }
   function setRecentLimit(value){
     const limit=Number(value);
-    if(!db || readOnly || !Number.isInteger(limit) || limit<1 || limit>200)return;
+    if(!db || readOnly || !Number.isInteger(limit) || limit<5 || limit>200)return;
+    delete db.legacyCapacity;
     db.limit=limit;
     trim();save();resetResults();
   }
-  function countsAgainstLimit(id) {
+  function canEvict(id) {
     const r=db.people[id];
     return !r.manual && !r.pin && !r.bell && id!==db.focus && id!==autoMove?.target && !active.has(id);
   }
   function trim() {
-    const others=Object.keys(db.people).filter(countsAgainstLimit)
-      .sort((a,b)=>db.people[b].last-db.people[a].last);
-    for (const id of others.slice(db.limit || 15)) forget(id);
+    const ids=Object.keys(db.people);
+    const limit=db.legacyCapacity || db.limit || 15;
+    if(ids.length<=limit)return;
+    const others=ids.filter(canEvict).sort((a,b)=>(db.people[b].last||0)-(db.people[a].last||0));
+    const protectedCount=ids.length-others.length;
+    for (const id of others.slice(Math.max(0,limit-protectedCount))) forget(id);
   }
   function finish(id,now) {
     const elapsed=Math.max(0,now-active.get(id));
     const r=db.people[id];
     active.delete(id);
     r.total+=elapsed;
+    r.last=now;
     log(id,"Вместе "+duration(elapsed)+" · "+r.place,now,"end",{elapsed,visit:meetingVisit.get(id)});
     meetingVisit.delete(id);
   }
@@ -291,21 +297,38 @@
     }
     return {serial:joinedSerial,rows};
   }
-  // Diff the final state of a batch, never its intermediate records.
+  // Both ends of a measured absence must belong to uninterrupted observation.
+  const observedLeaves=new Map();
   function rememberState(id,s,at){
     if(!db?.details || !db.people[id])return;
     const r=db.people[id];
-    if(s)r.observed={channel:s.channel,place:location(s),at};
+    if(s)r.observed={channel:s.channel,guild:s.guild,place:location(s),at,visit:visits.get(id)};
     else delete r.observed;
     dirty=true;
+  }
+  // Only an explicit, available guild snapshot can establish an offline departure.
+  function reconcileGuild(g) {
+    const guild=g?.guild_id || g?.id;
+    if(!db?.details || !valid(guild) || g.unavailable || !Array.isArray(g.voice_states))return;
+    const now=Date.now();
+    for(const [id,r] of Object.entries(db.people)){
+      const old=r.observed;
+      if(old?.guild!==guild || states.has(id) || !(old.at<=now) || g.voice_states.some(v=>(v?.user_id||v?.member?.user?.id)===id))continue;
+      log(id,"Выход между наблюдениями · "+old.place+" · ? "+stamp(old.at)+" — "+stamp(now),now,"gap",
+        {visit:old.visit,after:old.at,before:now});
+      delete r.observed;
+      visits.delete(id);
+    }
   }
   function observe(id,prev,next,now,snapshot) {
     const r=db?.people[id];
     if (!r) return;
     if (next?.name && r.name!==next.name) { r.name=next.name; dirty=true; }
+    if(next?.aliases && next.aliases!==r.aliases){r.aliases=next.aliases;dirty=true;}
     const moved=prev?.channel!==next?.channel;
     const prior=visits.get(id);
     if (snapshot) {
+      observedLeaves.delete(id);
       if(moved) visits.delete(id);
       const old=r.observed;
       if(db.details && next && moved){
@@ -313,7 +336,7 @@
           "Переход между наблюдениями · "+old.place+" → "+location(next)+" · ? "+stamp(old.at)+" — "+stamp(now):
           "Уже в канале при синхронизации · "+location(next);
         if(!visits.has(id))beginVisit(id,next,now,false);
-        log(id,text,now,"gap");
+        log(id,text,now,"gap",old && old.at<now?{after:old.at,before:now}:{});
         rememberState(id,next,now);
       }
       if(next && !visits.has(id)) beginVisit(id,next,now,false);
@@ -326,11 +349,15 @@
       streams.delete(id);
     }
     if (moved) {
-      rememberState(id,next,now);
+      const left=observedLeaves.get(id);
+      observedLeaves.delete(id);
+      if(!next && prior)observedLeaves.set(id,{key:prior.key,time:now,guild:prev.guild});
       if (!next) r.left=now;
       if(next) beginVisit(id,next,now,true);
+      rememberState(id,next,now);
       const text=!next?"Выход · "+location(prev):prev?location(prev)+" → "+location(next):"Вход · "+location(next);
-      log(id,text,now,!next?"leave":prev?"move":"join",!next?{endAt:now}:prev?{priorKey:prior?.key}:{});
+      const absence=left && left.time<=now?{returnFrom:left.key,absent:now-left.time}:{};
+      log(id,text,now,!next?"leave":prev?"move":"join",!next?{endAt:now}:prev?{priorKey:prior?.key}:absence);
       if(!next) visits.delete(id);
       if (r.bell && (next || db.exitAlerts) && db.alerts!==false) {
         if(next)scheduleJoin(id,prev,next,text);
@@ -368,11 +395,13 @@
       if (id===me || s.channel!==mine || s.bot || dismissed.has(id)) continue;
       if (db.auto===false && !db.people[id]) continue;
       const r=db.people[id] ||= {name:s.name || names.get(id) || id,total:0,pin:false};
+      if(s.aliases && r.aliases!==s.aliases){r.aliases=s.aliases;dirty=true;}
       if (s.name && s.name!==r.name) {r.name=s.name;dirty=true;}
       if (!active.has(id)) {
-        active.set(id,now);rememberState(id,s,now);
+        active.set(id,now);
         const visit=visits.get(id);
         meetingVisit.set(id,visit?.channel===mine?visit:beginVisit(id,s,now,false));
+        rememberState(id,s,now);
         if(!snapshot) marks.set(id,{at:now,join:true});
         r.last=now; r.channel=mine; r.place=location(s);
         log(id,"В одном канале · "+r.place,now);
@@ -390,12 +419,13 @@
     heartbeat=now;
     if (now>=last && now-last<=60000) return;
     if (!db) return;
-    following=undefined;resetMoves();gaps++;
+    following=undefined;resetMoves();gaps++;observedLeaves.clear();
     marks.clear();
     cancelWatch();
+    for(const [id,s] of states)rememberState(id,s,last);
     for (const id of active.keys()) {
       finish(id,last);
-      log(id,"Перерыв в наблюдении · "+stamp(last)+" → "+stamp(now),now,"gap");
+      log(id,"Перерыв в наблюдении · "+stamp(last)+" → "+stamp(now),now,"gap",{after:last,before:now,endAt:last});
     }
     for (const id of Object.keys(db.people)) uncertain.add(id);
     resetCall();presence.clear();visits.clear();meetingVisit.clear();
@@ -405,6 +435,7 @@
     redraw();
   }
   function disconnect() {
+    observedLeaves.clear();
     checkClock();
     subscribed.clear();excludedGuilds.clear();bulkSeen=addedGuilds=0;
     contacts.clear();memberships.clear();sources.clear();discordLocale=voiceStatus="";localVoiceBusy=false;
@@ -474,6 +505,13 @@
         db.version=2;
         if (changed.size) dirty=true;
       }
+      // Older limits excluded pins and protected rows. Do not evict them on upgrade.
+      if(!db.totalLimit){
+        const capacity=Math.max(5,Number(db.limit)||15,Object.keys(db.people).length);
+        db.limit=Math.min(200,capacity);
+        if(capacity>200)db.legacyCapacity=capacity;
+        db.totalLimit=true;
+      }
     } catch {readOnly=true; db=blank(); errors.add("Ошибка чтения. Запись отключена");}
   
     syncPanel();sync(true);
@@ -522,7 +560,7 @@
       broadcast,stay:prev?.channel===v.channel_id && prev.guild===server ? prev.stay : {},
       channel:v.channel_id,guild:v.guild_id || guild || prev?.guild,name,
       avatar:avatars.has(id)?avatars.get(id):prev?.avatar,
-      aliases:u?[u.username,u.global_name].filter(Boolean).join(" "):prev?.aliases,
+      aliases:[u?.username,u?.global_name].filter(Boolean).join(" ")||prev?.aliases,
       bot:u?.bot ?? prev?.bot,
       selfMute:v.self_mute ?? prev?.selfMute,selfDeaf:v.self_deaf ?? prev?.selfDeaf,
       serverMute:v.mute ?? prev?.serverMute,serverDeaf:v.deaf ?? prev?.serverDeaf,
@@ -706,7 +744,7 @@
   function sameStay(id,s) {
     return sameRoom(id,s) && states.get(id).stay===s.stay;
   }
-  function requestMove(ids,to,title,mode="",target="") {
+  function requestMove(ids,to,title,mode="",target="",fromMenu=false) {
     if(!moderator || autoMove || job || plan || !webAction || !ids.length) return;
     if(!p.discord?.patch || !p.stores?.sql || !p.here) {notify("VoiceRadar","Sunbird не предоставляет все функции для модерации");return;}
     const list=ids.map(id=>({id,from:states.get(id)}));
@@ -715,7 +753,9 @@
     if(list.some(x=>x.from.guild!==guild) || (to && (!valid(to.channel)||to.guild!==guild))) return;
     if(list.length>99) {notify("VoiceRadar","За один раз можно выбрать до 99 участников.");return;}
     if(watch) delete watch.auto;
-    plan={list,to,title,mode,target,guild,own:states.get(me),expires:Date.now()+30000};
+    const operation={list,to,title,mode,target,guild,own:states.get(me),expires:Date.now()+30000};
+    if(fromMenu && list.length<=8){void runMoves(operation);return;}
+    plan=operation;
     autoMove=undefined;moveStatus="";redraw();
   }
   // Desktop shortcuts authorize only this session and its single target.
@@ -770,7 +810,8 @@
         reason="Недостаточно прав в канале";
       const remaining=x.to && capacities.get(x.to.channel)>0 ? Math.max(0,capacities.get(x.to.channel)-occupied(x.to.channel)) : Infinity;
       if(remaining<x.list.length) reason="В канале не хватает мест";
-      const batch=x.mode || x.field || !x.to || ![4,8].includes(db.moveBatch)?1:db.moveBatch;
+      const batch=x.mode || x.field || !x.to ? 1 : db.moveBatch===8?8:db.moveBatch===1?1:4;
+      const delay=batch===1?600:batch===8?0:150;
       async function moveOne(item){
         if(job!==x || x.cancel || reason)return;
         if(!canRun(x,item)) {skip++;return;}
@@ -808,7 +849,7 @@
         const results=await Promise.allSettled(group.map(moveOne));
         const failure=results.find(r=>r.status==="rejected");
         if(failure)throw failure.reason;
-        if(!reason && !x.cancel && at<x.list.length && job===x)await p.sleep([350,650,1200].includes(db?.moveDelay)?db.moveDelay:650);
+         if(delay && !reason && !x.cancel && at<x.list.length && job===x)await p.sleep(delay);
       }
     } catch(error) {
       reason=error?.message==="account"?"Активный аккаунт не подтверждён":
@@ -996,7 +1037,9 @@
   async function voiceOrder(id,s,op,value=0,direct=false,ticket=null){
     const isTarget=ticket && ticket===following && ticket.link===desk && ticket.account===me &&
       ticket.id===id && ticket.seen===s.stay && !direct && op==="join" && sameStay(id,s);
-    const authorized=isTarget || webAction||(ticket && ticket===s.ticket && watch===s && s.available && direct && op==="join" && ticket.link===desk && Date.now()<ticket.end && ticket.stay===states.get(me)?.stay);
+    const queued=()=>ticket && watch===s && s.available && direct && op==="join" &&
+      ticket.link===desk && Date.now()<ticket.end && ticket.stay===states.get(me)?.stay && !db?.muteOnMove;
+    const authorized=isTarget || webAction||(ticket===s.ticket && queued());
     if(ticket && !isTarget)delete s.ticket;
     const targetValid=()=>direct ? op==="join" && id===s.channel && id!==s.guild : sameStay(id,s);
     if(!desk?.bridge||!authorized||localVoiceBusy||!desk?.ready||!targetValid()||!valid(s.guild)||!valid(s.channel)||!valid(id)||id===me)return;
@@ -1012,7 +1055,14 @@
       if(!fresh()||!targetValid())return;
       if(op!=="join"&&!sameRoom(me,s))return;
       if(op==="join"&&sameRoom(me,s)){reportVoice("Вы уже в этом канале");return}
-      const ack=await post([op,s.guild,s.channel,id,value].join(" "));
+      const command=[op,s.guild,s.channel,id,value].join(" ");
+      let ack=await post(command);
+      // Busy means the bridge rejected the command before enqueueing it.
+      for(let attempt=1;ack==="busy" && queued() && attempt<8;attempt++){
+        await p.sleep(2000);
+        if(!fresh() || !queued() || !targetValid() || sameRoom(me,s))return;
+        ack=await post(command);
+      }
       if(!fresh())return;
       if(ack!=="queued"){reportVoice(ack==="busy"?"Дождитесь предыдущей команды":"Sunbird не предоставил расширенные голосовые команды. Откройте диагностику.");return}
       for(let i=0;i<8;i++){
@@ -1145,13 +1195,23 @@
     }
     return {title:detachedRoom.title,people,serial:roomSerial};
   }
+  function weekCounts(events,now=Date.now()){
+    const from=new Date(now);
+    from.setHours(0,0,0,0);from.setDate(from.getDate()-6);
+    const counts={join:0,move:0,meeting:0};
+    for(const e of events){
+      const at=e.after??e.time;
+      if(at>=from.getTime() && at<=now && typeof counts[e.kind]==="number")counts[e.kind]++;
+    }
+    return counts;
+  }
   function personFacts(id){
     if(!valid(id)||id===me)return null;
     const r=db.people[id],s=states.get(id);
     if(!r&&!s)return null;
     const now=Date.now(),events=r?history(id):[];
-    const week=events.filter(e=>now>=e.time && now-e.time<=604800000);
-    const created=valid(id)&&id.length>=16?Number((BigInt(id)>>22n)+1420070400000n):0;
+    const week=weekCounts(events,now);
+    const created=id.length>=15?Number((BigInt(id)>>22n)+1420070400000n):0;
     const ageParts=created&&created<=now?calendarAge(created,now):null;
     const peers=[];
     if(s)for(const [peer,state] of states){
@@ -1168,7 +1228,7 @@
       menu:personMenu(id,s),channel:s?location(s):"",capacity:s?capacities.get(s.channel):0,
       status:presenceText(id),flags:s?flags(s).join(" · "):"",total:r?duration(r.total+(active.has(id)?Math.max(0,now-active.get(id)):0)):"",
       seen:r?.last?stamp(r.last):"",age:ageParts?ageLabel(ageParts):null,ageParts,created:created && created<now?new Date(created).toISOString().slice(0,10):"",
-      joins:week.filter(e=>e.kind==="join"||e.kind==="move").length,meetings:week.filter(e=>e.kind==="meeting").length,
+      withMe:active.has(id),joins:week.join,moves:week.move,meetings:week.meeting,
       lines:events.slice(0,12).map(story),size:events.length};
   }
   function groupedAlerts(){
@@ -1228,7 +1288,7 @@
     }
     const model={peeks,previous:button("Назад",()=>navigate(past,future)),nextPage:button("Вперёд",()=>navigate(future,past)),selfVoice:!!p.discord?.voice,nativeVoiceState:!!p.discord?.voiceState,
       subscriptionHook:!!stopSubscriptions,bulkSeen,addedGuilds,tab,nav,sections,users,discordLocale,moderator,
-      radarVersion:"3.0.0",joined:joinedPanel(),roomPanel:roomPanel(),preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(countsAgainstLimit).length,
+      radarVersion:"3.2.0",joined:joinedPanel(),roomPanel:roomPanel(),preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.length,
       muteAuto:check("Выключать микрофон перед автопереходом",db.muteOnMove,v=>{db.muteOnMove=v;save();redraw();}),pop:personFacts(popId),popSerial,popKind,accountEpoch:generation,
       facts:personFacts(webProfile||selected),health:diagnostics(),
       healthActions:[button("Скопировать отчёт",copyReport),button("Обновить кэш каналов",()=>void loadChannels(generation))],
@@ -1388,14 +1448,21 @@
     }),note("Права сервера","Действия в разделе «В голосе». Нужны права, кэш ролей и активный аккаунт. Перемещение возможно только внутри сервера."));
     sections.push(
       check("Кнопки управления моим звонком",db.controls,v=>{db.controls=v;leaveUntil=0;save();redraw();}),
-      check("Записывать состав и устройства в историю",db.details,v=>{db.details=v;save();redraw();}),
+      check("Записывать состав и устройства в историю",db.details,v=>{
+        db.details=v;
+        for(const [id,r] of Object.entries(db.people)){
+          if(!v)delete r.observed;
+          else rememberState(id,states.get(id),Date.now());
+        }
+        save();redraw();
+      }),
       check("Мои переходы в общей ленте",db.myMoves,v=>{db.myMoves=v;save();redraw();}),
       check("Показывать статус, устройства и игру",db.showStatus!==false,v=>{db.showStatus=v;save();redraw();}),
       check("Уведомлять о входах и переходах отмеченных людей",db.alerts!==false,v=>{db.alerts=v;save();redraw();}),
       check("Также уведомлять о выходах",db.exitAlerts,v=>{db.exitAlerts=v;save();redraw();}),
       check("Также уведомлять о начале эфира и камеры",db.mediaAlerts,v=>{db.mediaAlerts=v;save();redraw();}),
       note("Alt+2","Область действия основной клавиши меняется в разделе «Окно и звук»."),
-      {type:"select",title:"Недавние без закрепления и уведомлений",value:String(db.limit || 15),
+      {type:"select",title:"Лимит списка",value:String(db.limit || 15),
         options:["5","10","15","25","50","100","150","200"],onChange:guard(v=>{
           setRecentLimit(v);
         })},
@@ -1473,13 +1540,19 @@
     }
     return rows;
   }
-  function visitsView(id,q) {
+  function visitsView(id,q,accept) {
     const groups=new Map();
     const current=visits.get(id);
     const ends=new Map();
+    let legacy=0;
     for (const e of history(id)) {
       if(e.priorKey) ends.set(e.priorKey,e.time);
-      if(!e.visit) continue;
+      if(e.endAt!=null && e.visit)ends.set(e.visit.key,e.endAt);
+      if(!accept(e))continue;
+      if(!e.visit){
+        groups.set("legacy:"+legacy++,{legacy:true,place:e.name,events:[e],lines:[eventDetail(e)]});
+        continue;
+      }
       const key=e.visit.key+"@"+dayKey(e.time);
       if(!groups.has(key)) groups.set(key,{...e.visit,events:[],lines:[],end:e.endAt,elapsed:0});
       const group=groups.get(key);
@@ -1487,25 +1560,42 @@
       if(e.kind==="end") group.elapsed+=e.elapsed || 0;
       group.events.push(e);group.lines.push(stamp(e.time).slice(6)+"  "+eventDetail(e));
     }
-    const ordered=[...groups.values()].filter(g=>[g.place,...g.lines].join(" ").toLowerCase().includes(q));
-    return journalPage(ordered,g=>g.events[0].time,g=>{
-      const live=g.key===current?.key && dayKey(g.events[0].time)===dayKey(Date.now());
+    // The old meeting ends in the same dispatch as the move. Show the destination first.
+    const ordered=[...groups.values()].filter(g=>[g.place,...g.lines].join(" ").toLowerCase().includes(q))
+      .sort((a,b)=>b.events[0].time-a.events[0].time ||
+        (b.start??b.events[0].time)-(a.start??a.events[0].time) ||
+        Number(b.events.some(e=>e.priorKey===a.key && !!a.key))-Number(a.events.some(e=>e.priorKey===b.key && !!b.key)));
+    const shown=new Set();
+    return journalPage(ordered,g=>g.events[0].time,(g,i,list)=>{
+      const time=g.events[0].time,eventDate=stamp(time).slice(0,5)+"."+new Date(time).getFullYear();
+      if(g.legacy){
+        const block=note(eventDate+" · "+g.place,g.lines[0]);
+        Object.defineProperty(block,"webCard",{value:()=>({...block,eventDate,timeline:g.events.map(story)})});
+        return [block];
+      }
+      const continuation=shown.has(g.key);
+      const live=g.key===current?.key && !continuation;
+      shown.add(g.key);
       const end=live?Date.now():(g.end ?? ends.get(g.key));
-      const label=(g.exact?"Вход ":"Наблюдение с ")+stamp(g.start)+(live?" · сейчас":end!=null?" — "+stamp(end):" · конец неизвестен");
+      const label=continuation?"Продолжение посещения":(g.exact?"Вход ":"Наблюдение с ")+stamp(g.start)+(live?" · сейчас":end!=null?" — "+stamp(end):" · конец неизвестен");
       const together=g.elapsed+(live && active.has(id)?Math.max(0,Date.now()-active.get(id)):0);
       const summary=[label];
-      if(end!=null) summary.push("По наблюдениям "+duration(Math.max(0,end-g.start)));
+      if(end!=null && !continuation) summary.push("По наблюдениям "+duration(Math.max(0,end-g.start)));
       if(together) summary.push("Вместе "+duration(together));
-      const block=note(g.place,summary.join("\n")+"\n"+g.lines.join("\n"));
-      Object.defineProperty(block,"webCard",{value:()=>({...block,text:summary.join("\n"),timeline:g.events.map(story),uncertain:!g.exact})});
+      const previous=list[i+1];
+      const linked=previous && !previous.legacy && g.events.some(e=>e.priorKey===previous.key);
+      const returned=previous && !previous.legacy && g.events.find(e=>e.returnFrom===previous.key);
+      const block=note(eventDate+" · "+g.place,summary.join("\n")+"\n"+g.lines.join("\n"));
+      Object.defineProperty(block,"webCard",{value:()=>({...block,eventDate,text:summary.join("\n"),timeline:g.events.map(story),
+        fromPlace:linked?previous.place:undefined,absence:returned?duration(returned.absent):undefined,uncertain:!g.exact})});
       return [block];
     });
   }
   function identity(id) {
     const r=db.people[id],s=states.get(id);
     const info=[presenceText(id)];
-    if(id.length>=16 && id.length<=19) {
-      const created=new Date(1420070400000+Math.floor(Number(id)/4194304));
+    if(valid(id) && id.length>=15) {
+      const created=new Date(Number((BigInt(id)>>22n)+1420070400000n));
       if(created.getTime()<=Date.now()){
         const age=calendarAge(created.getTime(),Date.now());
         info.push("Аккаунт с "+stamp(created.getTime()).slice(0,5)+"."+created.getFullYear()+" · "+ageLabel(age));
@@ -1524,11 +1614,10 @@
   function journal(sections) {
     const r=db.people[selected];
     if (r) {
-      const week=history(selected).filter(e=>e.time>=Date.now()-604800000);
-      const n=k=>week.filter(e=>e.kind===k).length;
-      const stats="За 7 дней по журналу · встреч "+n("meeting")+" · входов "+n("join")+" · переходов "+n("move");
+      const week=weekCounts(history(selected));
+      const stats="За 7 дней по журналу · встреч "+week.meeting+" · входов "+week.join+" · переходов "+week.move;
       sections.push(row(button("Назад",closeHistory)),
-        note(r.name,"ID "+selected+"\n"+stats+"\n"+(r.last?"Последняя встреча · "+stamp(r.last):"Нет совместных встреч")+
+        note(r.name,"ID "+selected+"\n"+stats+"\n"+(active.has(selected)?"Сейчас с вами":r.last?"Последняя встреча · "+stamp(r.last):"Нет совместных встреч")+
           (r.left?"\nПоследний выход · "+stamp(r.left):"")),
         profileActions(selected),
         check("Показывать в фокусе над списком",db.focus===selected,on=>{
@@ -1544,10 +1633,6 @@
     if(r) {
       sections.push(note("О собеседнике",identity(selected)),
         check("Группировать по посещениям",db.byVisit,v=>{db.byVisit=v;save();resetResults();}));
-      if(db.byVisit) {
-        sections.push(searchBox("Поиск по посещениям"),note("Посещения","Только новые записи с данными канала. Полный журнал доступен при отключении группировки."));
-        return visitsView(selected,search.trim().toLowerCase());
-      }
     }
     const kinds={all:[],meet:["meeting","end"],voice:["join","move","leave"],media:["camera","stream"],gap:["gap"]};
     sections.push(searchBox("Поиск по событиям"),{
@@ -1558,9 +1643,11 @@
     });
     const q=search.trim().toLowerCase();
     if(!r)sections.push(check("Только в голосовых каналах",!!db.activityVoice,v=>{db.activityVoice=v;save();resetResults();}));
-    const matches=e=>(e.name+" "+eventDetail(e)+" "+stamp(e.time)).toLowerCase().includes(q);
+    const accept=e=>eventFilter==="all" || kinds[eventFilter]?.includes(e.kind || "meeting");
+    if(r && db.byVisit)return visitsView(selected,q,accept);
+    const matches=e=>[e.name,e.id,db.people[e.id]?.aliases,states.get(e.id)?.aliases,r?eventDetail(e):e.text,stamp(e.time)].join(" ").toLowerCase().includes(q);
     const lines=(r?history(selected):activityRows())
-      .filter(e=>eventFilter==="all" || kinds[eventFilter]?.includes(e.kind || "meeting"))
+      .filter(accept)
       .flatMap(e=>{
         if(r)return matches(e)?[e]:[];
         const people=e.people.filter(p=>(!db.activityVoice||states.has(p.id))&&(!pinnedOnly||db.people[p.id]?.pin)&&matches(p));
@@ -1595,7 +1682,10 @@
     const r=db.people[id] ||= {name:states.get(id)?.name || names.get(id) || id,total:0,last:0};
     if(field==="pin" && !r.pin)r.order=Date.now();
     r[field]=true;
+    if(states.get(id)?.aliases)r.aliases=states.get(id).aliases;
     if(states.has(id) && !visits.has(id)) beginVisit(id,states.get(id),Date.now(),false);
+    if(states.has(id))rememberState(id,states.get(id),Date.now());
+    trim();
     save();
     sync(true);
   }
@@ -2160,8 +2250,7 @@
         if(!Number.isFinite(seconds)||seconds>300)return;
         db.followDelay=Math.floor(seconds*1000)/1000;save();redraw();
       })},
-      choice("Участников за один шаг","moveBatch",[[1,"Осторожно · 1"],[4,"Быстро · 4"],[8,"Мгновенно · 8"]],1),
-      choice("Пауза между перемещениями","moveDelay",[[1200,"Осторожно · 1,2 с"],[650,"Обычно · 0,65 с"],[350,"Быстро · 0,35 с"]],650),
+       choice("Участников за один шаг","moveBatch",[[1,"Осторожно · 1"],[4,"Быстро · 4"],[8,"Мгновенно · 8"]],4),
       choice("Отмечать вход и выход из общего звонка","highlight",[1,2,3,4,5].map(n=>[n,n+" мин"]),1),
       row(button("Сбросить оформление",()=>{
         for (const k of ["compact","rows","width","highlight","voiceFirst","pos"]) delete db[k];
@@ -2280,7 +2369,7 @@
         (db.voiceFirst && Number(states.has(b[0]))-Number(states.has(a[0]))) || b[1].last-a[1].last);
     return entries.flatMap(([id,r])=>{
       const s=states.get(id), place=s?location(s):r.place;
-      if((onlyVoice && !s) || ![displayName(id),s?.aliases,id,place].join(" ").toLowerCase().includes(q)) return [];
+      if((onlyVoice && !s) || ![displayName(id),s?.aliases,r.aliases,id,place].join(" ").toLowerCase().includes(q)) return [];
       return [()=>personCard(id,r,s,counts.get(s?.channel))];
     });
   }
@@ -2376,7 +2465,9 @@
     for(const id of Object.keys(db?.people||{}))if(id!==me&&states.has(id)&&!states.get(id).bot)count++;
     if(count===previousCount)return;
     try{
-      panelButton.update({label:"VoiceRadar · В голосе: "+count,tint:count?0xff61dca4:null});
+      const badge=count?`<text x="23" y="23" text-anchor="end" font-family="sans-serif" font-size="9" fill="currentColor" stroke="none">${count>99?"99+":count}</text>`:"";
+      const icon=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="4"/><path d="M10 10l6-6"/>${badge}</svg>`;
+      panelButton.update({icon,label:"VoiceRadar · В голосе: "+count,tint:count?0xff61dca4:null});
       previousCount=count;
     }catch{errors.add("Не удалось обновить счётчик");}
   }
@@ -2415,6 +2506,17 @@
       return !watch && !following && !autoMove && !!s && valid(s.guild) && !sameRoom(me,s) && limit>0 && occupied(s.channel)>=limit;
     },id=>{beginWatch(states.get(id));showRadar();}],
     ["Отменить очередь",id=>!!watch && watch.channel===states.get(id)?.channel,()=>{cancelWatch();redraw();}],
+    ["Войти в голосовой канал",id=>{
+      const s=states.get(id);
+      return desk?.ready && desk.bridge && valid(s?.guild) && !sameRoom(me,s) &&
+        (!capacities.get(s.channel) || occupied(s.channel)<capacities.get(s.channel));
+    },id=>void voiceOrder(id,states.get(id),"join")],
+    ["Следовать за участником",id=>!!db.people[id] && desk?.ready && desk.bridge && !following && !autoMove && !watch && !job && !plan,toggleTarget],
+    ["Остановить следование",id=>following?.id===id,toggleTarget],
+    ["Ко мне",id=>{
+      const s=states.get(id),own=states.get(me);
+      return moderator && !job && !plan && !autoMove && !!own && s?.guild===own.guild && !sameRoom(id,own);
+    },id=>requestMove([id],states.get(me),"Ко мне","","",true)],
     ["Карточка",id=>!!db.people[id]||states.has(id),id=>showRadar(id)],
     ["История",id=>!!db.people[id],id=>{selectTab(0);openHistory(id);showRadar();}],
     ["Канал",id=>!!states.get(id)?.guild,id=>{selectTab(5);focusChannel=states.get(id).channel;showRadar();}],
@@ -2424,11 +2526,19 @@
       const id=ctx.userId||ctx.id;
       return !stopped && !!db && valid(id) && id!==me && !ctx.user?.bot && !ctx.bot && !states.get(id)?.bot && (!ctx.currentUserId||ctx.currentUserId===me) && available(id);
     };
-    return {label,visible,onPress:ctx=>{if(visible(ctx))open(ctx.userId||ctx.id);}};
+    return {label,visible,onPress:ctx=>{
+      if(!visible(ctx))return;
+      const previous=webAction;webAction=true;
+      try{open(ctx.userId||ctx.id);}finally{webAction=previous;}
+    }};
   });
   try{
     menu=ui.addMenuAction?.({target:"user",label:"VoiceRadar",visible:ctx=>userRows.some(row=>row.visible(ctx)),children:userRows});
   }catch{errors.add("Меню пользователя недоступно");}
+  function canMoveToRoom(id){
+    const own=states.get(me),to=voiceRooms.get(id);
+    return moderator && !job && !plan && !autoMove && !!own && !!to && own.guild===to.guild && own.channel!==id;
+  }
   try {
     channelMenu=ui.addMenuAction?.({
       target:"channel",label:"VoiceRadar · Состав канала",
@@ -2440,6 +2550,19 @@
         showRadar();
       }
     });
+    extraMenus.push(ui.addMenuAction?.({
+      target:"channel",label:"VoiceRadar · Мой канал сюда",
+      visible:ctx=>!stopped && (!ctx.currentUserId||ctx.currentUserId===me) && canMoveToRoom(ctx.channelId||ctx.id),
+      onPress:ctx=>{
+        const id=ctx.channelId||ctx.id;
+        if(stopped || (ctx.currentUserId&&ctx.currentUserId!==me) || !canMoveToRoom(id))return;
+        const own=states.get(me),ids=[...states.keys()].filter(id=>id!==me && sameRoom(id,own));
+        const previous=webAction;webAction=true;
+        try{requestMove([...ids,me],voiceRooms.get(id),"Мой канал сюда","","",true);}
+        finally{webAction=previous;}
+        if(plan)showRadar();
+      }
+    }));
   } catch {errors.add("Меню канала недоступно");}
   listen("ready",d=>{
     if(!valid(d.user?.id) || (me && me!==d.user.id)) return;
@@ -2449,6 +2572,7 @@
     for(const r of d.relationships||[])relationship(r);
     seed(d);
     identify(d.user.id);
+    if(Array.isArray(d.guilds))for(const g of d.guilds)reconcileGuild(g);
     refreshProfile();
   },true);
   for(const key of ["relationshipAdd","relationshipUpdate","relationshipRemove","guildMemberUpdate","userUpdate"]){
@@ -2463,8 +2587,9 @@
       })
     }catch{}
   }
-  listen("guildCreate",g=>{excludedGuilds.delete(g.id);stats.guild++;seed(g);},true);
+  listen("guildCreate",g=>{excludedGuilds.delete(g.id);stats.guild++;seed(g);reconcileGuild(g);},true);
   listen("readySupplemental",d=>{
+    observedLeaves.clear();
     subscribed.clear();excludedGuilds.clear();
     stats.initial++;
     if(Array.isArray(d.guilds)) {
@@ -2472,6 +2597,7 @@
       for(const [id,s] of states) if(s.guild) state({user_id:id,channel_id:null},s.guild);
     }
     seed(d);
+    if(Array.isArray(d.guilds))for(const g of d.guilds)reconcileGuild(g);
   },true);
   listen("presenceUpdate",readPresence,true);
   listen("voiceStateUpdate",v=>{countVoice("single");state(v,v.guild_id);});
@@ -2487,6 +2613,7 @@
     }
   });
   listen("guildDelete",g=>{
+    for(const [id,left] of observedLeaves)if(left.guild===g.id)observedLeaves.delete(id);
     for(const [id,s] of states) if(s.guild===g.id) state({user_id:id,channel_id:null},g.id);
     if(watch?.guild===g.id) cancelWatch();
     for(const [key,room] of voiceRooms) if(room.guild===g.id) voiceRooms.delete(key);

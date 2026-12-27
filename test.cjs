@@ -10,10 +10,10 @@ async function boot(storage={}, missing=false,config={}) {
     gateway:new Proxy({},{get:(_,k)=>k==='onSend'?config.onSend:missing && k==='voiceStateUpdate'?undefined:k}),
     storage:{delete:k=>delete storage[k],set:(k,v)=>storage[k]=structuredClone(v),get:k=>structuredClone(storage[k])},
     on:(k,fn)=>events[k]=fn,onAccountSwitch:f=>change=f,onUnload:f=>unload=f,
-    sleep:n=>[2500,1200].includes(n)?(config.notifySleep?.(n)||Promise.resolve()):n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
+    sleep:n=>[2500,1200].includes(n)?(config.notifySleep?.(n)||Promise.resolve()):[600,650].includes(n)?(config.pause?.() || Promise.resolve()):[150,2000].includes(n)?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
     discord:{patch:config.patch,get:config.get,voice:config.voice,me:config.me || (async()=>({id:'1'}))},
     stores:{sql:config.sql || (async()=>[{k:'0010:0020',name:'Общий'}])},
-    ui:{addAccountButton:config.addAccountButton,addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{config.menu?.(o);if(o.target==="channel")channelMenu=o;else if(o.target==="user")menu=o.children[0];return ()=>{};},}
+    ui:{addAccountButton:config.addAccountButton,addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{config.menu?.(o);if(o.target==="channel"&&!channelMenu)channelMenu=o;else if(o.target==="user")menu=o.children[0];return ()=>{};},}
   };
   // Inspect the view model without creating a Discord panel.
   const instrumented=(config.source||source).replace("  void start();\n})();",
@@ -36,7 +36,7 @@ async function boot(storage={}, missing=false,config={}) {
     click:label=>screen().sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress()};
 }
 const flush=()=>new Promise(setImmediate);
-test('Одна версия для плагина, окна, модуля и архива релиза',async()=>{
+test('Одна версия для плагина, окна, модуля и документации',async()=>{
  const read=file=>require('fs').readFileSync(require('path').join(__dirname,file),'utf8').replaceAll('\r\n','\n');
  const version=(await webFixture()).model().radarVersion;
  assert.match(version,/^\d+\.\d+\.\d+$/);
@@ -45,7 +45,8 @@ test('Одна версия для плагина, окна, модуля и а�
    ['bridge/radar-voice/Cargo.toml',`version="${version}"`],
    ['bridge/radar-voice/src/lib.rs',`version:"${version}"`],
    ['bridge/Cargo.lock',`name = "radar-voice"\nversion = "${version}"`],
-   ['README.md',`/archive/refs/tags/${version}.zip`]
+   ['README.md',`Версия **${version}**`],
+   ['README.md',`## Что изменилось в версии ${version}`]
  ])assert.ok(read(file).includes(text),file);
 });
 test('Люди вне общего звонка не попадают в журнал. Повторы и mute не удваивают время',async()=>{
@@ -86,7 +87,7 @@ test('Диагностика отсутствующего события',async(
 test('Ограничение истории и сохранение избранного',async()=>{
  const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Закрепить');a.voice('2',null);
  for(let i=3;i<110;i++){a.add(500);a.voice(String(i));a.voice(String(i),null);}
- assert.equal(a.storage.radar_1.log.length,200);assert.equal(Object.keys(a.storage.radar_1.people).length,16);
+ assert.equal(a.storage.radar_1.log.length,200);assert.equal(Object.keys(a.storage.radar_1.people).length,15);
  assert.equal(a.storage.radar_1.people['2'].pin,true);
 });
 test('Камера, длительность эфира, перемещение и выход без повторов',async()=>{
@@ -286,7 +287,7 @@ test('Карточки, значки в шапке и снятие отметк�
 test('Оформление сохраняется, сброс не стирает историю',async()=>{
  const a=await boot();a.voice('1');a.voice('2');await flush();a.click('Сервис');await flush();
  const option=name=>a.sections().find(s=>s.title===name);
- option('Недавние без закрепления и уведомлений').onChange('25');
+ option('Лимит списка').onChange('25');
  option('Компактные карточки').onToggle(true);await flush();
  const b=await boot(a.storage);assert.equal(a.storage.radar_1.limit,25);
  assert.doesNotMatch(b.text(),/Вместе 0:/);
@@ -506,7 +507,7 @@ async function mod(config={}) {
   return [];
  };
  const patch=async(path,body)=>{calls.push([path,structuredClone(body)]);return config.reply || {ok:true};};
- const a=await boot({},false,{here:()=>({userId:'1'}),sql,patch,...config});
+  const a=await boot(config.storage||{},false,{here:()=>({userId:'1'}),sql,patch,...config});
  a.voice('1');a.voice('2','30',{member:{nick:'Анна'},mute:false,deaf:false});
  a.click('Сервис');await flush();
  a.sections().find(s=>s.title==='Модерация на эту сессию').onToggle(true);await flush();
@@ -534,8 +535,8 @@ test('Серверные действия точечные и требуют п�
 });
 test('Очередь прерывается после 429, следующих запросов нет',async()=>{
  const a=await mod({reply:{ok:false,status:429,json:()=>({retry_after:15})}});a.voice('3','30');await flush();
- await a.approve('Всех ко мне');assert.equal(a.calls.length,1);assert.match(a.text(),/пауза 15/);
- await a.approve('Ко мне');assert.equal(a.calls.length,1);
+  await a.approve('Всех ко мне');assert.equal(a.calls.length,2);assert.match(a.text(),/пауза 15/);
+  await a.approve('Ко мне');assert.equal(a.calls.length,2);
 });
 test('Автоматический переход после освобождения места однократный',async()=>{
  const a=await mod();a.events.channelUpdate({id:'30',type:2,user_limit:2});a.voice('3','30');await flush();
@@ -553,7 +554,7 @@ test('Следование прекращается при ручном уход
 });
 test('Отмена и смена аккаунта останавливают пакет между запросами',async()=>{
  for(const stop of [a=>a.click('Остановить'),a=>a.change('9')]){
- let resume;const a=await mod({pause:()=>new Promise(resolve=>resume=resolve)});
+  let resume;const a=await mod({storage:{radar_1:{people:{},log:[],moveBatch:1}},pause:()=>new Promise(resolve=>resume=resolve)});
  a.voice('3','30');await flush();await a.approve('Всех ко мне');stop(a);resume();await flush();assert.equal(a.calls.length,1);
  }
 });
@@ -621,9 +622,9 @@ test('История по выбору сохраняет снимок и соб
  assert.equal(a.storage.radar_1.log.filter(e=>e.id==='1'&&e.kind==='move').length,1);
  a.click('Лента');await flush();assert.match(a.text(),/Вы, Алиса, Ира/);
 });
-test('Снимки выключены по умолчанию, поиск принимает ручное закрепление по ID',async()=>{
+test('Новый профиль сохраняет состав, поиск принимает ручное закрепление по ID',async()=>{
  const a=await boot();a.voice('1');a.voice('2');await flush();
- assert.equal(a.storage.history_1_2[0].snapshot,undefined);
+ assert.deepEqual(a.storage.history_1_2[0].snapshot.ids,['1','2']);
  a.sections().find(x=>x.type==='field').onInput('123456789012345678');await flush();
  a.click('Закрепить по ID');await flush();assert.ok(a.storage.radar_1.people['123456789012345678'].pin);
 });
@@ -1031,7 +1032,7 @@ test('Recent limit accepts arbitrary whole numbers and protects active users',as
  const a=await webFixture();
  await a.poll(a.model().recentLimit.onInput,'17');
  assert.equal(a.model().capacity,17);
- for(const bad of ['0','1234','-1','1.5','NaN']){
+ for(const bad of ['0','3','4','1234','-1','1.5','NaN']){
    await a.poll(a.model().recentLimit.onInput,bad);
    assert.equal(a.model().capacity,17);
  }
@@ -1039,11 +1040,90 @@ test('Recent limit accepts arbitrary whole numbers and protects active users',as
    a.voice(String(id));a.add(2000);a.voice(String(id),null);
  }
  await a.poll();
- await a.poll(a.model().recentLimit.onInput,'3');
- assert.equal(a.model().capacity,3);
- assert.equal(a.model().used,3);
+ await a.poll(a.model().recentLimit.onInput,'5');
+ assert.equal(a.model().capacity,5);
+ assert.equal(a.model().used,5);
  assert.ok(a.storage.radar_1.people['2']);
- assert.equal(a.storage.radar_1.limit,3);
+ assert.equal(a.storage.radar_1.limit,5);
+});
+test('Обновление сохраняет карточки сверх старого лимита и выбор записи состава',async()=>{
+ const people=Object.fromEntries(Array.from({length:7},(_,i)=>[String(i+2),{name:String(i),last:i+1,total:0,pin:i===1,manual:i===2}]));
+ const storage={radar_1:{version:2,limit:5,people,details:false,log:[]},history_1_5:[{id:'5',text:'old',time:1}]};
+ const a=await webFixture({storage});
+ assert.equal(a.model().capacity,7);
+ assert.equal(a.model().used,7);
+ assert.equal(storage.history_1_5[0].text,'old');
+ assert.equal(storage.history_1_2[0].snapshot,undefined);
+ await a.poll(a.model().recentLimit.onInput,'5');
+ assert.equal(Object.keys(storage.radar_1.people).length,5);
+ for(const id of ['2','3','4'])assert.ok(storage.radar_1.people[id]);
+ a.unload();
+});
+test('После перезапуска только снимок нужного сервера подтверждает неизвестный выход',async()=>{
+ const storage={};
+ const first=await boot(storage);first.voice('1');first.voice('2');first.add(2000);first.unload();
+ const a=await boot(storage);a.add(30000);
+ const gaps=()=>storage.history_1_2.filter(e=>e.kind==='gap');
+ a.events.guildCreate({id:'10'});
+ a.events.guildCreate({id:'10',unavailable:true,voice_states:[]});
+ a.events.guildCreate({id:'11',voice_states:[]});
+ assert.equal(gaps().length,0);
+ a.events.readySupplemental({guilds:[{id:'10',voice_states:[]}]});
+ a.events.guildCreate({id:'10',voice_states:[]});
+ assert.equal(gaps().length,1);
+ assert.equal(gaps()[0].before-gaps()[0].after,28000);
+ assert.equal(gaps()[0].visit.channel,'20');
+ assert.equal(storage.radar_1.people['2'].total,2000);
+ assert.equal(storage.radar_1.people['2'].left,undefined);
+ a.unload();
+});
+test('Семь календарных дней: входы и переходы отдельно, время встречи до выхода',async()=>{
+ const today=new Date(1700000000000);
+ today.setHours(0,0,0,0);today.setDate(today.getDate()-6);
+ const start=today.getTime();
+ const history_1_2=[['join',start+60000],['move',start],['move',start-1]].map(([kind,time])=>({kind,time,id:'2',name:'Анна',text:kind}));
+ const a=await webFixture({storage:{history_1_2}});
+ a.add(5000);a.voice('2',null);await a.poll();
+ await a.poll(a.model().sections.find(s=>s.id==='2').menu.find(b=>b.label==='История').onPress);
+ const facts=a.model().facts;
+ assert.equal(facts.joins,1);assert.equal(facts.moves,1);assert.equal(facts.withMe,false);
+ assert.equal(a.storage.radar_1.people['2'].last,1700000005000);
+ a.unload();
+});
+test('Ник и имя пользователя остаются доступны в списке и ленте после выхода',async()=>{
+ const a=await webFixture();
+ a.voice('2','20',{member:{nick:'Анна',user:{id:'2',username:'alice',global_name:'Alice Smith'}}});
+ a.voice('2',null);await a.poll();
+ await a.poll(a.section('field').onInput,'alice smith');
+ assert.ok(a.model().sections.some(s=>s.id==='2'));
+ await a.poll(a.model().nav[2].onPress);
+ await a.poll(a.section('field').onInput,'alice');
+ assert.ok(a.model().sections.some(s=>s.eventName==='Анна'));
+ a.unload();
+});
+test('Визиты связаны только при подтверждённом переходе, снимки состава разделены',async()=>{
+ const a=await webFixture();
+ a.add(2500);a.voice('2','30');a.voice('3','30');await a.poll();
+ await a.poll(a.model().sections.find(s=>s.id==='2').menu.find(b=>b.label==='История').onPress);
+ const blocks=a.model().sections.filter(s=>s.timeline);
+ assert.equal(blocks.length,2);
+ const move=blocks.find(b=>b.fromPlace);
+ assert.ok(move);
+ assert.deepEqual(move.timeline[0].then,['Анна']);
+ assert.deepEqual(move.timeline[0].now.map(p=>p.name),['Анна','3']);
+ assert.equal(a.storage.radar_1.people['2'].total,2500);
+ a.unload();
+});
+test('Пунктир с длительностью отсутствия возможен только без перерыва наблюдения',async()=>{
+ for(const pause of [false,true]){
+   const a=await webFixture();
+   a.add(500);a.voice('2',null);a.add(pause?90000:3500);a.voice('2','30');
+   await a.poll();
+   await a.poll(a.model().sections.find(s=>s.id==='2').menu.find(b=>b.label==='История').onPress);
+   const absences=a.model().sections.filter(s=>s.absence).map(s=>s.absence);
+   assert.deepEqual(absences,pause?[]:['0:00:03']);
+   a.unload();
+ }
 });
 test('Window directory grows in place without pagination',async()=>{
  const a=await webFixture();
@@ -1163,6 +1243,33 @@ test('Manual tracking survives unpin, notification changes, trimming and reload'
  b.click('Подтвердить удаление');await flush();
  assert.equal(storage.radar_1.people['2'],undefined);
 });
+test('Native channel menu keeps the owner last and confirms batches above eight',async()=>{
+ for(const members of [1,8]){
+   let menu;
+   const a=await mod({menu:o=>{if(o.label==='VoiceRadar · Мой канал сюда')menu=o}});
+   a.events.channelCreate({guild_id:'10',id:'90',type:2});
+   for(let id=3;id<3+members;id++)a.voice(String(id));
+   const ctx={id:'90',currentUserId:'1'};
+   assert.ok(menu.visible(ctx));
+   menu.onPress({...ctx,currentUserId:'9'});assert.equal(a.calls.length,0);
+   menu.onPress(ctx);await flush();
+   if(members===8){assert.equal(a.calls.length,0);a.click('Подтвердить действие');await flush();}
+   assert.equal(a.calls.length,members+1);
+   assert.deepEqual(a.calls.at(-1),['/guilds/10/members/1',{channel_id:'90'}]);
+   a.unload();
+ }
+});
+test('An armed queue retries busy but stops after the bridge rejects availability',async()=>{
+ const orders=[];
+ const a=await webFixture({order:b=>{orders.push(b);return orders.length<3?'busy':'offline'}});
+ a.events.channelCreate({guild_id:'10',id:'50',type:2,user_limit:1});a.voice('3','50');
+ await a.poll(a.model().nav[5].onPress);
+ const press=label=>a.poll(a.model().sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress);
+ await press('Ждать место');await press('Войти, когда будет место');
+ a.voice('3',null);await flush();
+ assert.deepEqual(orders,Array(3).fill('1 join 10 50 50 0'));
+ a.unload();
+});
 test('User menu offers queue only in a full room and rechecks on click',async()=>{
  const menus={},a=await boot({},false,{menu:o=>menus[o.target]=o});
  const ctx={id:'2'},item=label=>menus.user.children.find(x=>x.label===label);
@@ -1222,7 +1329,7 @@ test('personal history pages by three distinct dates, including old snapshots wi
  await a.poll(a.model().users[0].menu.find(b=>b.label==='История').onPress);
  const days=()=>new Set(a.model().sections.filter(s=>s.timeline).map(s=>s.eventDate)).size;
  assert.equal(days(),3);assert.equal(a.section('older').hidden,4);
- assert.equal(a.model().sections.find(s=>s.timeline?.[0].then?.length).timeline[0].pastProfiles,undefined);
+ assert.equal(a.model().sections.find(s=>s.timeline?.[0].then?.includes('old')).timeline[0].pastProfiles,undefined);
  await a.poll(a.section('older').onPress);assert.equal(days(),6);
  await a.poll(a.section('older').onPress);assert.equal(days(),7);assert.equal(a.section('older'),undefined);
  a.unload();

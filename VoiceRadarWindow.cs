@@ -18,7 +18,7 @@ using System.Collections.Generic;
 [assembly: System.Reflection.AssemblyVersion(Release.Version)]
 [assembly: System.Reflection.AssemblyInformationalVersion(Release.Version)]
 static class Release {
-    public const string Version="3.0.0";
+    public const string Version="3.2.0";
 }
 
 sealed class LocalView : IDisposable {
@@ -333,6 +333,11 @@ sealed class RadarWindow : Form {
         f.Text="VoiceRadar   /   "+(kind=="mod"?T("Модерация","Mod View"):kind=="health"?T("Диагностика","Diagnostics"):kind=="alerts"?T("Уведомления","Alerts"):kind=="joined"?T("Вошли в голосовой канал","Joined voice"):kind=="profile"?T("Профиль","Profile"):kind=="room"?T("Состав канала","Room members"):uri.Host);
         f.Size=new Size(kind=="browser"?1090:790,720);f.MinimumSize=new Size(500,400);
         f.StartPosition=FormStartPosition.CenterParent;f.BackColor=BackColor;
+        Rectangle saved;
+        if(windowPlaces.TryGetValue(kind,out saved)){
+            f.StartPosition=FormStartPosition.Manual;
+            f.Bounds=FitBounds(saved,f.MinimumSize);
+        }
         c.ui.DefaultBackgroundColor=BackColor;c.ui.Dock=DockStyle.Fill;
         if(kind=="browser"||kind=="sensor"){
             c.ui.Dock=DockStyle.Top;c.ui.Height=(int)(155*zoom/100.0);
@@ -340,7 +345,10 @@ sealed class RadarWindow : Form {
             f.Controls.Add(c.site);
         }
         f.Controls.Add(c.ui);windows.Add(c);UpdateBackground();
-        f.FormClosed+=(s,e)=>{windows.Remove(c);UpdateBackground();};
+        f.FormClosed+=(s,e)=>{
+            windowPlaces[kind]=f.WindowState==FormWindowState.Normal?f.Bounds:f.RestoreBounds;
+            windows.Remove(c);UpdateBackground();SavePrefs();
+        };
         f.Show(this);
         try{
             await c.ui.EnsureCoreWebView2Async(environment);
@@ -407,12 +415,23 @@ sealed class RadarWindow : Form {
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wp,IntPtr lp);
     Rectangle listBounds=Rectangle.Empty;
+    readonly Dictionary<string,Rectangle> windowPlaces=new Dictionary<string,Rectangle>();
+    static Rectangle FitBounds(Rectangle saved,Size minimum){
+        var area=Screen.FromRectangle(saved).WorkingArea;
+        int width=Math.Min(area.Width,Math.Max(minimum.Width,saved.Width));
+        int height=Math.Min(area.Height,Math.Max(minimum.Height,saved.Height));
+        return new Rectangle(Math.Max(area.Left,Math.Min(saved.X,area.Right-width)),
+            Math.Max(area.Top,Math.Min(saved.Y,area.Bottom-height)),width,height);
+    }
     void HistorySize(bool compact){
         if(compact && listBounds.IsEmpty && WindowState==FormWindowState.Normal){
             listBounds=Bounds;
             int w=Math.Min(Width,822*zoom/100),h=Math.Min(Height,522*zoom/100);
-            Bounds=new Rectangle(Left+(Width-w)/2,Top+(Height-h)/2,w,h);
+            Rectangle saved;
+            Bounds=FitBounds(windowPlaces.TryGetValue("history",out saved)?saved:
+                new Rectangle(Left+(Width-w)/2,Top+(Height-h)/2,w,h),MinimumSize);
         }else if(!compact && !listBounds.IsEmpty){
+            windowPlaces["history"]=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
             Bounds=listBounds;listBounds=Rectangle.Empty;
         }
     }
@@ -551,8 +570,11 @@ sealed class RadarWindow : Form {
                 if(msg.StartsWith("volume:") && Int32.TryParse(msg.Substring(7),out value) && value>=0 && value<=100){
                     volume=value;SavePrefs();SendWeb();return;
                 }
+                if(msg.StartsWith("zoom-preview:") && Int32.TryParse(msg.Substring(13),out value) && value>=100 && value<=150){
+                    zoomTimer.Stop();web.ZoomFactor=value/100.0;return;
+                }
                 if(msg.StartsWith("zoom:") && Int32.TryParse(msg.Substring(5),out value) && value>=100 && value<=150){
-                    if(zoom==value)return;
+                    if(zoom==value){web.ZoomFactor=zoom/100.0;return;}
                     zoomFrom=web.ZoomFactor;zoom=value;
                     if(SystemInformation.IsMenuAnimationEnabled){zoomClock.Restart();zoomTimer.Start();}
                     else{zoomTimer.Stop();web.ZoomFactor=zoom/100.0;}
@@ -695,6 +717,13 @@ sealed class RadarWindow : Form {
             if(v.Length>11 && v[11].Length==1 && "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".Contains(v[11]))extraKey=v[11];
             if(v.Length>15 && themes.Contains(v[15]))theme=v[15];
             if(v.Length>16 && fonts.Contains(v[16]))fontChoice=v[16];
+            foreach(var line in v.Skip(17)){
+                var parts=line.Split(' ');
+                int x,y,w,h;
+                if(parts.Length==5 && int.TryParse(parts[1],out x) && int.TryParse(parts[2],out y) &&
+                   int.TryParse(parts[3],out w) && int.TryParse(parts[4],out h) && w>0 && h>0)
+                    windowPlaces[parts[0]]=new Rectangle(x,y,w,h);
+            }
             if(v.Length>14)globalPrimary=v[14]!="0";
             if(v.Length>13 && System.Text.RegularExpressions.Regex.IsMatch(v[13],@"^(Alt|Ctrl\+Shift|Ctrl\+Alt)\+[A-Z0-9]$"))primary=v[13];
         }catch{}
@@ -707,7 +736,9 @@ sealed class RadarWindow : Form {
             var values=new[]{r.X.ToString(),r.Y.ToString(),r.Width.ToString(),r.Height.ToString(),TopMost?"1":"0",sound?"1":"0",wav,hot?"1":"0",volume.ToString(),zoom.ToString(),language,extraKey,"0",primary,globalPrimary?"1":"0",theme,fontChoice};
             string temp=settings+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
-                File.WriteAllLines(temp,values);
+                if(!listBounds.IsEmpty)windowPlaces["history"]=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+                File.WriteAllLines(temp,values.Concat(windowPlaces.Select(pair=>String.Format("{0} {1} {2} {3} {4}",
+                    pair.Key,pair.Value.X,pair.Value.Y,pair.Value.Width,pair.Value.Height))));
                 if(File.Exists(settings))File.Replace(temp,settings,null);
                 else File.Move(temp,settings);
             }finally{if(File.Exists(temp))File.Delete(temp);}
