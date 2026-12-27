@@ -1,13 +1,15 @@
 <div align="center">
 
-<img src="VoiceRadar.svg" width="84" alt="VoiceRadar">
+<img src="https://capsule-render.vercel.app/api?type=waving&color=5865F2,8B5CF6&height=180&section=header&text=VoiceRadar&fontSize=54&fontColor=ffffff&animation=fadeIn&fontAlignY=38" alt="VoiceRadar">
 
 # VoiceRadar Phoenix
 
-**Радар собеседников для Discord Phoenix**
+### Радар собеседников для Discord Phoenix
 
 [![Последний релиз](https://img.shields.io/github/v/release/ayanamisuicide/VoiceRadar-Phoenix?display_name=tag&label=релиз&color=5865F2)](https://github.com/ayanamisuicide/VoiceRadar-Phoenix/releases/latest)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)](#установка)
+[![Sunbird](https://img.shields.io/badge/Sunbird-plugin-8B5CF6?logo=discord&logoColor=white)](#установка)
+[![Лицензия](https://img.shields.io/github/license/ayanamisuicide/VoiceRadar-Phoenix?label=лицензия&color=22C55E)](LICENSE)
 
 [Скачать](https://github.com/ayanamisuicide/VoiceRadar-Phoenix/releases/latest) · [Установка](#установка) · [Сообщить о проблеме](https://github.com/ayanamisuicide/VoiceRadar-Phoenix/issues)
 
@@ -21,15 +23,22 @@ VoiceRadar показывает, кто из знакомых сейчас на�
 
 Это **плагин для Discord Phoenix/Sunbird**, а не отдельный Discord-клиент.
 
+<div align="center">
+
+### ✨ Всё важное — в одном окне
+
+</div>
+
 ## Возможности
 
-- 👥 список недавних и закреплённых собеседников;
-- 🔎 поиск людей и голосовых каналов;
-- 🕘 история встреч, переходов и состава комнаты;
-- 🔔 уведомления о входе, выходе, эфире и свободном месте;
-- 🪟 отдельное окно с сохранением размера и позиции;
-- ⌨️ горячая клавиша <kbd>Alt</kbd> + <kbd>2</kbd>;
-- 🧭 следование и перенос участников при поддержке голосового моста.
+| | Возможность | Описание |
+|---|---|---|
+| 👥 | **Собеседники** | Недавние и закреплённые люди, поиск по голосовым каналам |
+| 🕘 | **История** | Встречи, переходы, время вместе и состав комнаты |
+| 🔔 | **Уведомления** | Вход, выход, эфир и появление свободного места |
+| 🪟 | **Отдельное окно** | WebView2 с сохранением размера и позиции |
+| 🧭 | **Управление** | Следование и перенос при поддержке голосового моста |
+| ⌨️ | **Быстрый доступ** | Горячая клавиша <kbd>Alt</kbd> + <kbd>2</kbd> |
 
 ## Установка
 
@@ -67,6 +76,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Install.ps1"
 Все данные радара хранятся локально на компьютере.
 
 ## Для разработчиков
+
+<div align="center">
+
+[![JavaScript](https://skillicons.dev/icons?i=js)](https://developer.mozilla.org/docs/Web/JavaScript)
+[![Rust](https://skillicons.dev/icons?i=rust)](https://www.rust-lang.org/)
+[![Windows](https://skillicons.dev/icons?i=windows)](https://www.microsoft.com/windows)
+
+</div>
 
 ```powershell
 node --test test.cjs
