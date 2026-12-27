@@ -613,6 +613,7 @@ function btn(label,fn,cl=''){let b=el('button',cl,cl==='name'||cl==='peer'?label
  }b.onclick=fn;return b}
 const paths={'В фокус':'Target','Закрепить':'Pin','Уведомлять':'Bell','Открыть канал':'Join','Копировать ссылку':'Link','Состав':'People','История':'Info','Удалить из радара':'Trash','Магнит':'Magnet','Отключить магнит':'Magnet','Мут сервера':'MicOff','Снять мут':'Mic','Ко мне':'Pull'};
 const english={
+ 'Добавить в радар':'Add to radar','Отключить уведомления':'Disable notifications','Отменить очередь':'Cancel queue',
  'Сайт профиля':'Profile website','Сохранить':'Save','Открыть':'Open','Ссылка откроется в браузере только по клику в меню. Вместо {id} подставится ID участника. Очистите поле для отключения.':'The site opens only from the menu. The member ID replaces {id}. Clear to disable.',
  'Недавние':'Recent','Закреплённые':'Pinned','Лента':'Activity','Сервис':'Settings','Со мной':'With me','В голосе':'In voice','Окно и звук':'Window & sound','Все':'Everybody','● В голосе':'● In voice','СО МНОЙ':'WITH YOU',
  'Открыть канал':'Open channel','Копировать ссылку':'Copy link','Закрепить':'Pin','Открепить':'Unpin','Состав':'Members','В фокус':'Focus','Снять фокус':'Unfocus','История':'History','Уведомлять':'Notify','Уведомления ✓':'Alerts ✓','Кадр эфира':'Stream preview','Копировать ID':'Copy ID','Профиль':'Profile','Карточка':'Details','Показать сохранённый кадр':'Show cached frame','Канал':'Channel','МОДЕРАЦИЯ':'MODERATION','Следовать':'Follow','Магнит':'Magnet','Ко мне':'Move here','Отключить от звонка':'Disconnect','Мут сервера':'Server mute','Снять мут':'Unmute','Вернуть звук':'Undeafen','Откл. звук':'Server deafen','Перейти сюда':'Move me here','Закрыть':'Close','Действия':'Actions','Кадр недоступен':'Preview unavailable',
@@ -831,7 +832,7 @@ function renderChild(){
  }else{
    list.append(factsCard(f),el('h3','',tr('История')+'  ·  '+f.size));
    if(f.lines.length)list.append(timeline({timeline:f.lines}));else list.append(el('div','box',tr('Нет событий')));
-   for(const a of f.menu)if(['История','Профиль','Копировать ID','Закрепить','Открепить','Уведомлять','Уведомления ✓'].includes(a.label))$('foot').append(action(a))
+   for(const a of f.menu)if(['История','Профиль','Копировать ID','Добавить в радар','Закрепить','Открепить','Уведомлять','Уведомления ✓'].includes(a.label))$('foot').append(action(a))
  }
  if(!change){[...list.querySelectorAll('details')].forEach((item,i)=>item.open=!!open[i]);list.scrollTop=old}
  if(activeMenu){if(f&&f.id===activeMenu.id)openActions(f,activeMenu.x,activeMenu.y);else dismiss()}
@@ -1029,6 +1030,8 @@ function card(s,buttons,old){
  }
  s.arrange=buttons.filter(b=>['↑','↓','Наверх'].includes(b.label));
  if(find('Состав'))s.arrange.unshift(find('Состав'));
+ const add=find('Добавить в радар');
+ if(add)tool(controls,'Add',add);
  tool(controls,'Pin',find('Закрепить')||find('Открепить'));
  tool(controls,'Bell',find('Уведомлять')||find('Уведомления ✓'));
  sensorButton(controls,s.id);
@@ -1055,6 +1058,7 @@ function card(s,buttons,old){
 }
 // A shared 24-unit grid for toolbar, member actions and compact controls.
 const symbols={
+ Add:'M12 5v14M5 12h14',
  Radar:'M20 12a8 8 0 1 1-8-8 M12 12l8-8 M16 12a4 4 0 1 1-4-4',
  Pin:'M13 3l8 8-3 1-4 4-1 4-9-9 4-1 4-4z M8.5 15.5 3 21',
  Sensor:'M21.5 12A9.5 9.5 0 1 1 12 2.5a9.5 9.5 0 0 1 4.1.93 M17.4 12A5.4 5.4 0 1 1 12 6.6q.66 0 1.28.15 M12 12l8.4-8.4 M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
@@ -1736,9 +1740,10 @@ chrome.webview.addEventListener('message',e=>{
  }
  if(typeof e.data==='string' && e.data.startsWith('command:')){siteRequest(e.data.slice(8));return}
  if(typeof e.data==='string'){if(e.data.startsWith('data:audio/'))playData(e.data);return}
- const bridgeChanged=state?.voiceOnline!==e.data.voiceOnline||state?.voiceProbe!==e.data.voiceProbe;const oldLanguage=state?.lang;state=e.data;appearance();
+ const bridgeChanged=state?.voiceOnline!==e.data.voiceOnline||state?.voiceProbe!==e.data.voiceProbe;const oldLanguage=state?.lang,oldChoice=state?.choice;state=e.data;appearance();
  state.choice=state.lang;
  if(state.lang==='auto')state.lang=/^ru/i.test(state.data?.model.discordLocale||navigator.language)?'ru':'en';
+ if(child==='main'&&state.choice==='auto'&&(oldChoice!=='auto'||oldLanguage!==state.lang))send('locale:'+state.lang);
  const languageChanged=oldLanguage!==state.lang||configPrimary!==state.primary;
  const brand=document.querySelector('.logo');
  if(brand)describe(brand,tr('Меню Voice Radar'));configPrimary=state.primary;
@@ -1748,7 +1753,7 @@ chrome.webview.addEventListener('message',e=>{
  document.documentElement.lang=state.lang;
  describe($('health'),tr('Диагностика'));describe($('alerts'),tr('Уведомления'));describe($('options'),tr('Окно и звук'));describe($('min'),tr('Закрыть'));
  const fresh=state.data?.model;
- if(child==='main' && fresh && fresh.radarBuild!==9049){
+ if(child==='main' && fresh && (!state.windowVersion || fresh.radarVersion!==state.windowVersion)){
    $('list').replaceChildren(el('div','box',L('Завершите Discord через трей и запустите Sunbird снова.','Quit Discord from the tray and restart Sunbird.')));
    $('stats').textContent=L('Старая версия Sunbird-плагина. Полностью перезапустите Discord.','Old plugin loaded. Fully restart Discord.');
    return;

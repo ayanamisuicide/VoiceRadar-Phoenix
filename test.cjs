@@ -36,6 +36,18 @@ async function boot(storage={}, missing=false,config={}) {
     click:label=>screen().sections.flatMap(s=>s.buttons||[]).find(b=>b.label===label).onPress()};
 }
 const flush=()=>new Promise(setImmediate);
+test('Одна версия для плагина, окна, модуля и архива релиза',async()=>{
+ const read=file=>require('fs').readFileSync(require('path').join(__dirname,file),'utf8').replaceAll('\r\n','\n');
+ const version=(await webFixture()).model().radarVersion;
+ assert.match(version,/^\d+\.\d+\.\d+$/);
+ for(const [file,text] of [
+   ['VoiceRadarWindow.cs',`const string Version="${version}"`],
+   ['bridge/radar-voice/Cargo.toml',`version="${version}"`],
+   ['bridge/radar-voice/src/lib.rs',`version:"${version}"`],
+   ['bridge/Cargo.lock',`name = "radar-voice"\nversion = "${version}"`],
+   ['README.md',`/archive/refs/tags/${version}.zip`]
+ ])assert.ok(read(file).includes(text),file);
+});
 test('Люди вне общего звонка не попадают в журнал. Повторы и mute не удваивают время',async()=>{
  const a=await boot();
  a.voice('2','20',{member:{nick:'Ира'}});
@@ -717,6 +729,8 @@ test('Ссылка профиля принимает HTTPS и открывает
  const a=await webFixture();
  await a.poll(a.model().nav[3].onPress);
  await a.poll(a.section('lookup').onInput,'file:///tmp/{id}');
+ assert.equal(a.section('lookup').value,'https://discord-sensor.com/members/{id}');
+ await a.poll(a.section('lookup').onInput,'');
  assert.equal(a.section('lookup').value,'');
  await a.poll(a.section('lookup').onInput,'https://example.org/user/{id}');
  assert.equal(a.links.length,0);
@@ -1112,11 +1126,11 @@ test('Sensor shortcut preserves snowflakes, opens only on click and rejects malf
  assert.deepEqual(sent,['sensor:987654321098765432','sensor:1234567890123456789']);
 });
 
-test('9048: native controls, account isolation and cleanup',async()=>{
+test('native controls, account isolation and cleanup',async()=>{
  const menus={},updates=[];let removed=0;
  const a=await boot({},false,{menu:o=>menus[o.target]=o,addAccountButton:o=>Object.assign(()=>removed++,{update:x=>updates.push(x)})});
  assert.equal(menus.status.children.length,3);
- assert.equal(menus.user.children.length,5);
+ assert.ok(menus.user.children.some(x=>x.label==='Добавить в радар'));
  assert.equal(menus.user.visible({id:'1'}),false);
  assert.equal(menus.user.visible({id:'2',currentUserId:'9'}),false);
  a.voice('1');a.voice('2');await flush();
@@ -1125,7 +1139,43 @@ test('9048: native controls, account isolation and cleanup',async()=>{
  assert.match(updates.at(-1).label,/: 0$/);
  a.unload();assert.equal(removed,1);
 });
-test('9048: detached room follows the channel while Mod View follows the person',async()=>{
+test('Manual tracking survives unpin, notification changes, trimming and reload',async()=>{
+ const menus={},storage={};
+ const a=await boot(storage,false,{menu:o=>menus[o.target]=o});
+ const ctx={userId:'2',currentUserId:'1'};
+ const item=label=>menus.user.children.find(x=>x.label===label);
+ const press=label=>{assert.ok(item(label).visible(ctx),label);item(label).onPress(ctx)};
+ item('Добавить в радар').onPress({...ctx,currentUserId:'9'});
+ assert.ok(!storage.radar_1?.people['2']);
+ press('Добавить в радар');
+ assert.ok(!storage.radar_1.people['2'].pin);
+ assert.equal(item('Добавить в радар').visible(ctx),false);
+ press('Закрепить');press('Уведомлять');press('Открепить');
+ assert.equal(storage.radar_1.people['2'].bell,true);
+ press('Отключить уведомления');
+ a.voice('1');
+ for(let i=3;i<23;i++){a.voice(String(i));a.add(500);a.voice(String(i),null)}
+ await flush();a.unload();
+ const b=await boot(storage,false,{menu:o=>menus[o.target]=o});
+ assert.equal(storage.radar_1.people['2'].manual,true);
+ press('Удалить из радара');await flush();
+ assert.ok(storage.radar_1.people['2']);
+ b.click('Подтвердить удаление');await flush();
+ assert.equal(storage.radar_1.people['2'],undefined);
+});
+test('User menu offers queue only in a full room and rechecks on click',async()=>{
+ const menus={},a=await boot({},false,{menu:o=>menus[o.target]=o});
+ const ctx={id:'2'},item=label=>menus.user.children.find(x=>x.label===label);
+ const wait=item('Ждать место'),cancel=item('Отменить очередь');
+ a.events.channelCreate({guild_id:'10',id:'20',type:2,user_limit:1});
+ a.voice('2');assert.ok(wait.visible(ctx));
+ a.voice('2',null);wait.onPress(ctx);a.voice('2');
+ assert.ok(wait.visible(ctx));wait.onPress(ctx);
+ assert.ok(cancel.visible(ctx));cancel.onPress(ctx);
+ assert.ok(wait.visible(ctx));assert.equal(cancel.visible(ctx),false);
+ assert.ok(!wait.visible({...ctx,bot:true}));
+});
+test('detached room follows the channel while Mod View follows the person',async()=>{
  const a=await webFixture();
  const find=label=>a.model().users[0].menu.find(b=>b.label===label);
  await a.poll(find('Состав в отдельном окне').onPress);
@@ -1139,7 +1189,7 @@ test('9048: detached room follows the channel while Mod View follows the person'
  a.unload();
 });
 
-test('9049: one movement for each shared room, distinct people remain filterable',async()=>{
+test('one movement for each shared room, distinct people remain filterable',async()=>{
  const a=await webFixture();
  a.voice('3');a.add(2000);a.voice('1',null);await a.poll();
  await a.poll(a.model().nav[2].onPress);
@@ -1152,7 +1202,7 @@ test('9049: one movement for each shared room, distinct people remain filterable
  assert.deepEqual(events()[0].participants.map(p=>p.name),['Анна']);
  a.unload();
 });
-test('9049: feed reaches past the shared 200 entry limit',async()=>{
+test('feed reaches past the shared 200 entry limit',async()=>{
  const a=await webFixture();
  a.voice('3');
  for(let i=0;i<110;i++){
@@ -1166,7 +1216,7 @@ test('9049: feed reaches past the shared 200 entry limit',async()=>{
  assert.equal(a.model().sections.filter(s=>s.timeline).length,expected);
  a.unload();
 });
-test('9049: personal history pages by three distinct dates, including old snapshots without IDs',async()=>{
+test('personal history pages by three distinct dates, including old snapshots without IDs',async()=>{
  const lines=Array.from({length:7},(_,i)=>({id:'2',kind:'join',name:'X',time:1700000000000-i*172800000,text:'row '+i,snapshot:{count:1,names:['old']}}));
  const a=await webFixture({storage:{history_1_2:lines}});
  await a.poll(a.model().users[0].menu.find(b=>b.label==='История').onPress);
@@ -1177,7 +1227,7 @@ test('9049: personal history pages by three distinct dates, including old snapsh
  await a.poll(a.section('older').onPress);assert.equal(days(),7);assert.equal(a.section('older'),undefined);
  a.unload();
 });
-test('9049: past profile uses recorded ID after leave; no automatic opening',async()=>{
+test('past profile uses recorded ID after leave; no automatic opening',async()=>{
  const a=await webFixture();
  await a.poll(a.model().nav[3].onPress);
  await a.poll(a.model().sections.find(s=>s.title==='Записывать состав и устройства в историю').onToggle,true);
@@ -1189,7 +1239,7 @@ test('9049: past profile uses recorded ID after leave; no automatic opening',asy
  assert.deepEqual(a.links,['discord://-/users/2']);
  a.unload();
 });
-test('9049: join debounce and batching, live joined list and account reset',async()=>{
+test('join debounce and batching, live joined list and account reset',async()=>{
  const timers=[];
  const a=await webFixture({notifySleep:ms=>new Promise(resolve=>timers.push({ms,resolve}))});
  a.voice('3');a.voice('4');await a.poll();
@@ -1206,7 +1256,7 @@ test('9049: join debounce and batching, live joined list and account reset',asyn
  a.voice('2',null);await a.poll();assert.equal(a.model().joined.rows[0].card.online,false);
  a.change('9');await flush();await a.poll();assert.equal(a.model().joined,null);a.unload();
 });
-test('9049: panel toggles, settings persist and invalid delay is ignored',async()=>{
+test('panel toggles, settings persist and invalid delay is ignored',async()=>{
  let press,removed=0;
  const a=await webFixture({addAccountButton:options=>{press=options.onPress;return ()=>removed++}});
  press();await a.poll();const first=a.model().wake;assert.ok(first<0);
@@ -1223,7 +1273,7 @@ test('9049: panel toggles, settings persist and invalid delay is ignored',async(
  await a.poll(mark.onChange,'4');assert.equal(a.storage.radar_1.highlight,4);
  a.unload();
 });
-test('9049: calendar age accounts for the end of February and leap years',async()=>{
+test('calendar age accounts for the end of February and leap years',async()=>{
  const code=source.slice(source.indexOf('function calendarAge'),source.indexOf('function resetResults'));
  const age=vm.runInNewContext(code+';calendarAge');
  const from=new Date(2020,1,29,12).getTime();

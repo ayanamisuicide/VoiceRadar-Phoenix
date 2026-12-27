@@ -83,7 +83,7 @@
   }
   let focusChannel="", eventFilter="all";
   let received = 0, generation = 0;
-  const blank = () => ({people: {}, log: []});
+  const blank = () => ({people: {}, log: [],lookupSite:"https://discord-sensor.com/members/{id}"});
   const valid = x => typeof x === "string" && /^\d{1,22}$/.test(x);
   const two = n => String(n).padStart(2, "0");
   function stamp(t) {
@@ -195,8 +195,12 @@
     db.limit=limit;
     trim();save();resetResults();
   }
+  function countsAgainstLimit(id) {
+    const r=db.people[id];
+    return !r.manual && !r.pin && !r.bell && id!==db.focus && id!==autoMove?.target && !active.has(id);
+  }
   function trim() {
-    const others=Object.keys(db.people).filter(id=>db.focus!==id && !active.has(id) && !db.people[id].pin && !db.people[id].bell)
+    const others=Object.keys(db.people).filter(countsAgainstLimit)
       .sort((a,b)=>db.people[b].last-db.people[a].last);
     for (const id of others.slice(db.limit || 15)) forget(id);
   }
@@ -1050,10 +1054,8 @@
       }));
     }
     if(r)actions.push(button("История",()=>{webProfile="";selectTab(0);openHistory(id);}));
-    actions.push(button(r?.pin?"Открепить":"Закрепить",()=>{
-      if(!db.people[id]?.pin)return pin(id);
-      db.people[id].pin=false;trim();save();redraw();
-    },!!r?.pin));
+    if(!r)actions.push(button("Добавить в радар",()=>track(id,"manual")));
+    actions.push(button(r?.pin?"Открепить":"Закрепить",r?.pin?()=>unpin(id):()=>pin(id),!!r?.pin));
     if(desk?.bridge && r && id!==me && !autoMove)actions.push(button(following?.id===id?"Остановить следование":"Следовать за участником",()=>toggleTarget(id),following?.id===id));
     if(r)actions.push(button(r.bell?"Уведомления ✓":"Уведомлять",()=>{
       if(db.people[id]!==r)return;
@@ -1226,7 +1228,7 @@
     }
     const model={peeks,previous:button("Назад",()=>navigate(past,future)),nextPage:button("Вперёд",()=>navigate(future,past)),selfVoice:!!p.discord?.voice,nativeVoiceState:!!p.discord?.voiceState,
       subscriptionHook:!!stopSubscriptions,bulkSeen,addedGuilds,tab,nav,sections,users,discordLocale,moderator,
-      radarBuild:9049,joined:joinedPanel(),roomPanel:roomPanel(),preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(id=>!db.people[id].pin&&!db.people[id].bell&&id!==db.focus&&!active.has(id)).length,
+      radarVersion:"3.0.0",joined:joinedPanel(),roomPanel:roomPanel(),preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(countsAgainstLimit).length,
       muteAuto:check("Выключать микрофон перед автопереходом",db.muteOnMove,v=>{db.muteOnMove=v;save();redraw();}),pop:personFacts(popId),popSerial,popKind,accountEpoch:generation,
       facts:personFacts(webProfile||selected),health:diagnostics(),
       healthActions:[button("Скопировать отчёт",copyReport),button("Обновить кэш каналов",()=>void loadChannels(generation))],
@@ -1587,15 +1589,29 @@
     };
     return r?journalPage(lines,e=>e.time,render):lines.map((e,i)=>()=>render(e,i,lines));
   }
-  function pin(id) {
-    if (!db || !valid(id) || id===me || states.get(id)?.bot) return;
+  function track(id,field) {
+    if (!db || readOnly || !valid(id) || id===me || states.get(id)?.bot) return;
     dismissed.delete(id);
     const r=db.people[id] ||= {name:states.get(id)?.name || names.get(id) || id,total:0,last:0};
-    r.pin=true;
+    if(field==="pin" && !r.pin)r.order=Date.now();
+    r[field]=true;
     if(states.has(id) && !visits.has(id)) beginVisit(id,states.get(id),Date.now(),false);
-    r.order=Date.now();
     save();
     sync(true);
+  }
+  function pin(id){track(id,"pin");}
+  function unpin(id){
+    if(readOnly || !db.people[id]?.pin)return;
+    db.people[id].pin=false;trim();save();redraw();
+  }
+  function setBell(id,on){
+    if(on)return track(id,"bell");
+    if(readOnly || !db.people[id]?.bell)return;
+    db.people[id].bell=false;trim();save();redraw();
+  }
+  function confirmRemoval(id){
+    if(readOnly || !db.people[id])return;
+    selectTab(0);openHistory(id);removeId=id;showRadar();
   }
   function displayName(id) {
     return states.get(id)?.name || names.get(id) || db.people[id]?.name || id;
@@ -2027,7 +2043,14 @@
       if(now?.channel===s.channel && now.guild===s.guild) openChannel(now);
       else refreshProfile(id);
     });
-    if(!r?.pin && !s?.bot) action("Закрепить",()=>{pin(id);refreshProfile(id);});
+    if(!s?.bot && !readOnly){
+      const edit=fn=>()=>{fn();refreshProfile(id);};
+      if(!r)action("Добавить в радар",edit(()=>track(id,"manual")));
+      const pinned=!!r?.pin, bell=!!r?.bell;
+      action(pinned?"Открепить":"Закрепить",edit(()=>pinned?unpin(id):pin(id)));
+      action(bell?"Отключить уведомления":"Уведомлять",edit(()=>setBell(id,!bell)));
+      if(r)action("Удалить из радара",()=>confirmRemoval(id));
+    }
     if(r) {
       const total=r.total+(active.has(id)?Math.max(0,Date.now()-active.get(id)):0);
       blocks.push(note("Вместе · "+duration(total),history(id).slice(0,5).map(e=>stamp(e.time)+" · "+e.text).join("\n") || "Нет событий"));
@@ -2093,6 +2116,7 @@
       }
       const actions=[];
       const shot=previewButton(id,s);if(shot) actions.push(shot);
+      if(!db.people[id]) actions.push(button("Добавить в радар",()=>track(id,"manual")));
       if(!db.people[id]?.pin) actions.push(button("Закрепить",()=>pin(id)));
       if(db.people[id]) actions.push(button("История",()=>openHistory(id)));
       if(!scoped) actions.push(button("Состав",()=>{focusChannel=s.channel;search="";resetResults();}));
@@ -2381,6 +2405,16 @@
   }catch{errors.add("Меню статуса недоступно");}
   const userRows=[
     ["Закрепить",id=>!db.people[id]?.pin,id=>{pin(id);selectTab(1);showRadar();}],
+    ["Открепить",id=>!!db.people[id]?.pin,unpin],
+    ["Добавить в радар",id=>!db.people[id],id=>track(id,"manual")],
+    ["Удалить из радара",id=>!!db.people[id],confirmRemoval],
+    ["Уведомлять",id=>!db.people[id]?.bell,id=>setBell(id,true)],
+    ["Отключить уведомления",id=>!!db.people[id]?.bell,id=>setBell(id,false)],
+    ["Ждать место",id=>{
+      const s=states.get(id),limit=capacities.get(s?.channel);
+      return !watch && !following && !autoMove && !!s && valid(s.guild) && !sameRoom(me,s) && limit>0 && occupied(s.channel)>=limit;
+    },id=>{beginWatch(states.get(id));showRadar();}],
+    ["Отменить очередь",id=>!!watch && watch.channel===states.get(id)?.channel,()=>{cancelWatch();redraw();}],
     ["Карточка",id=>!!db.people[id]||states.has(id),id=>showRadar(id)],
     ["История",id=>!!db.people[id],id=>{selectTab(0);openHistory(id);showRadar();}],
     ["Канал",id=>!!states.get(id)?.guild,id=>{selectTab(5);focusChannel=states.get(id).channel;showRadar();}],
@@ -2388,7 +2422,7 @@
   ].map(([label,available,open])=>{
     const visible=ctx=>{
       const id=ctx.userId||ctx.id;
-      return !!db && valid(id) && id!==me && !states.get(id)?.bot && (!ctx.currentUserId||ctx.currentUserId===me) && available(id);
+      return !stopped && !!db && valid(id) && id!==me && !ctx.user?.bot && !ctx.bot && !states.get(id)?.bot && (!ctx.currentUserId||ctx.currentUserId===me) && available(id);
     };
     return {label,visible,onPress:ctx=>{if(visible(ctx))open(ctx.userId||ctx.id);}};
   });

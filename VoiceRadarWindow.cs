@@ -15,6 +15,12 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Collections.Generic;
 
+[assembly: System.Reflection.AssemblyVersion(Release.Version)]
+[assembly: System.Reflection.AssemblyInformationalVersion(Release.Version)]
+static class Release {
+    public const string Version="3.0.0";
+}
+
 sealed class LocalView : IDisposable {
     readonly TcpListener listener=new TcpListener(IPAddress.Loopback,41827);
     readonly Action<string[]> accept;
@@ -196,7 +202,8 @@ sealed class RadarWindow : Form {
     static readonly string[] themes={"glass","ivory","oled"};
     static readonly string[] fonts={"inter","exo","segoe","helvetica","unbounded","jetbrains"};
     string theme="glass", fontChoice="inter";
-    string language="ru", extraKey="R";
+    string language="auto", extraKey="R";
+    string autoLanguage=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     ActivityCard activity;
     int activityBatch;
     sealed class ActivityCard:Form {
@@ -248,16 +255,17 @@ sealed class RadarWindow : Form {
         protected override void Dispose(bool disposing){if(disposing)clock.Dispose();base.Dispose(disposing);}
     }
     static readonly string[] audioExt={".wav",".mp3",".ogg",".m4a"};
-    bool LocalSound(string path){
+    // Keep previously selected files playable after the picker limit changed.
+    bool LocalSound(string path,int maxBytes=10*1024*1024){
         try{
             return path.Length>3 && path[1]==':' && path[2]=='\\' &&
               audioExt.Contains(Path.GetExtension(path).ToLowerInvariant()) &&
-              File.Exists(path) && new FileInfo(path).Length<=10485760;
+              File.Exists(path) && new FileInfo(path).Length<=maxBytes;
         }catch{return false;}
     }
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
-    bool globalPrimary=true;
+    bool globalPrimary=false;
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
     bool PrimaryAllowed(){
@@ -296,7 +304,11 @@ sealed class RadarWindow : Form {
     readonly List<Companion> windows=new List<Companion>();
     string page;
     CoreWebView2Environment environment;
-    string T(string ru,string en){return language=="en"?en:ru;}
+    string T(string ru,string en){return (language=="auto"?autoLanguage:language)=="ru"?ru:en;}
+    void RefreshTrayLabels(){
+        tray.ContextMenuStrip.Items[0].Text=T("Показать / скрыть","Show / hide");
+        tray.ContextMenuStrip.Items[1].Text=T("Завершить VoiceRadar","Quit VoiceRadar");
+    }
     void RefreshWindow(Companion c){
         if(!c.ready || c.form.IsDisposed || c.ui.IsDisposed)return;
         if(c.kind=="sensor")c.ui.Height=(int)(94*zoom/100.0);
@@ -389,7 +401,7 @@ sealed class RadarWindow : Form {
         }catch(Exception ex){if(!f.IsDisposed){MessageBox.Show(f,ex.Message,"VoiceRadar");f.Close();}}
     }
     string StateJson(string kind){
-        var flags=("{\"globalPrimary\":"+globalPrimary+",\"top\":"+TopMost+",\"hot\":"+hot+",\"alt\":"+alt+",\"sound\":"+sound+",\"custom\":"+(wav!="")).ToLowerInvariant();
+        var flags="{\"windowVersion\":\""+Release.Version+"\","+("\"globalPrimary\":"+globalPrimary+",\"top\":"+TopMost+",\"hot\":"+hot+",\"alt\":"+alt+",\"sound\":"+sound+",\"custom\":"+(wav!="")).ToLowerInvariant();
         return flags+",\"theme\":\""+theme+"\",\"font\":\""+fontChoice+"\""+",\"voiceProbe\":\""+server.VoiceProbe+"\",\"voiceOnline\":"+(server.VoiceOnline?"true":"false")+",\"primary\":\""+primary+"\",\"lang\":\""+language+"\",\"extra\":\""+extraKey+"\",\"volume\":"+volume+",\"zoom\":"+zoom+",\"data\":"+(latest??"null")+"}";
     }
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -530,7 +542,8 @@ sealed class RadarWindow : Form {
                 if(msg=="reset"){wav="";SavePrefs();SendWeb();Play();return;}
                 if(msg=="audio-error")return;
                 if(msg=="center"){CenterToScreen();SavePrefs();return;}
-                if(msg=="ru" || msg=="en" || msg=="auto"){language=msg;tray.ContextMenuStrip.Items[0].Text=T("Показать / скрыть","Show / hide");tray.ContextMenuStrip.Items[1].Text=T("Завершить VoiceRadar","Quit VoiceRadar");SavePrefs();SendWeb();return;}
+                if(msg=="locale:ru" || msg=="locale:en"){autoLanguage=msg.Substring(7);RefreshTrayLabels();return;}
+                if(msg=="ru" || msg=="en" || msg=="auto"){language=msg;RefreshTrayLabels();SavePrefs();SendWeb();return;}
                 if(msg.StartsWith("extra:") && msg.Length==7 && "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".Contains(msg[6])){
                     extraKey=msg.Substring(6);SetExtraKey(hot);SavePrefs();SendWeb();return;
                 }
@@ -567,7 +580,7 @@ sealed class RadarWindow : Form {
     void ChooseSound(){
         using(var d=new OpenFileDialog{Filter=T("Аудио","Audio")+"|*.wav;*.mp3;*.ogg;*.m4a",CheckFileExists=true}){
             if(d.ShowDialog(this)!=DialogResult.OK)return;
-            if(!LocalSound(d.FileName)){MessageBox.Show(T("Выберите локальный аудиофайл до 10 МБ.","Choose a local audio file up to 10 MB."));return;}
+            if(!LocalSound(d.FileName,2*1024*1024)){MessageBox.Show(T("Выберите локальный аудиофайл до 2 МБ.","Choose a local audio file up to 2 MB."));return;}
             wav=d.FileName;SavePrefs();SendWeb();Play();
         }
     }
@@ -645,8 +658,8 @@ sealed class RadarWindow : Form {
         var json=rows.Last().StartsWith("W\t")?rows.Last().Substring(2):null;
         if(!buildReported && json!=null){
             try{
-                var active=json.Contains("\"radarBuild\":9049");
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9049":"legacy");
+                var active=json.Contains("\"radarVersion\":\""+Release.Version+"\"");
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?Release.Version:"legacy");
                 buildReported=active;
             }catch(IOException){}catch(UnauthorizedAccessException){}
         }
@@ -678,7 +691,7 @@ sealed class RadarWindow : Form {
             int n;
             if(v.Length>8 && int.TryParse(v[8],out n) && n>=0 && n<=100)volume=n;
             if(v.Length>9 && int.TryParse(v[9],out n) && n>=100 && n<=150)zoom=n;
-            if(v.Length>10 && (v[10]=="en"||v[10]=="auto"))language=v[10];
+            if(v.Length>10 && (v[10]=="ru"||v[10]=="en"||v[10]=="auto"))language=v[10];
             if(v.Length>11 && v[11].Length==1 && "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".Contains(v[11]))extraKey=v[11];
             if(v.Length>15 && themes.Contains(v[15]))theme=v[15];
             if(v.Length>16 && fonts.Contains(v[16]))fontChoice=v[16];

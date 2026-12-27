@@ -63,7 +63,7 @@ async fn execute(cmd: &str, account: u64) -> Result<(), &'static str> {
  grants:[http,voice],
  enabled:true,
  description:"VoiceRadar local voice controls for HaloCord Phoenix. Connects only to the local VoiceRadar window.",
- version:"0.2.0",
+ version:"3.0.0",
  author:"VoiceRadar",
 )]
 impl Plugin for RadarVoice {
