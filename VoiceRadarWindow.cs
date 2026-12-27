@@ -198,6 +198,7 @@ sealed class RadarWindow : Form {
     string theme="glass", fontChoice="inter";
     string language="ru", extraKey="R";
     ActivityCard activity;
+    int activityBatch;
     sealed class ActivityCard:Form {
         readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=40};
         readonly System.Diagnostics.Stopwatch age=new System.Diagnostics.Stopwatch();
@@ -300,13 +301,14 @@ sealed class RadarWindow : Form {
         if(!c.ready || c.form.IsDisposed || c.ui.IsDisposed)return;
         if(c.kind=="sensor")c.ui.Height=(int)(94*zoom/100.0);
         if(c.kind=="browser")c.ui.Height=(int)(143*zoom/100.0);
-        if(c.kind=="room")c.form.Text="VoiceRadar / "+T("Состав канала","Room members");
+        if(c.kind=="joined")c.form.Text="VoiceRadar / "+T("Вошли в голосовой канал","Joined voice");
+        else if(c.kind=="room")c.form.Text="VoiceRadar / "+T("Состав канала","Room members");
         else if(c.kind!="browser"&&c.kind!="sensor")c.form.Text="VoiceRadar   /   "+(c.kind=="mod"?T("Модерация","Mod View"):c.kind=="health"?T("Диагностика","Diagnostics"):c.kind=="alerts"?T("Уведомления","Alerts"):T("Профиль","Profile"));
         c.ui.ZoomFactor=zoom/100.0;
         c.ui.CoreWebView2.PostWebMessageAsJson(StateJson(c.kind));
     }
     async void OpenView(string kind,string address){
-        if(kind!="profile" && kind!="mod" && kind!="room" && kind!="sensor" && kind!="health" && kind!="browser" && kind!="alerts")return;
+        if(kind!="joined" && kind!="profile" && kind!="mod" && kind!="room" && kind!="sensor" && kind!="health" && kind!="browser" && kind!="alerts")return;
         Uri uri=null;
         if((kind=="browser"||kind=="sensor") && (!Uri.TryCreate(address,UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.UserInfo.Length!=0 || !uri.IsDefaultPort || uri.HostNameType!=UriHostNameType.Dns))return;
         var old=windows.FirstOrDefault(x=>x.kind==kind);
@@ -316,7 +318,7 @@ sealed class RadarWindow : Form {
         }
         var c=new Companion{kind=kind,target=address,form=new Form{Icon=this.Icon},ui=new WebView2()};
         var f=c.form;
-        f.Text="VoiceRadar   /   "+(kind=="mod"?T("Модерация","Mod View"):kind=="health"?T("Диагностика","Diagnostics"):kind=="alerts"?T("Уведомления","Alerts"):kind=="profile"?T("Профиль","Profile"):kind=="room"?T("Состав канала","Room members"):uri.Host);
+        f.Text="VoiceRadar   /   "+(kind=="mod"?T("Модерация","Mod View"):kind=="health"?T("Диагностика","Diagnostics"):kind=="alerts"?T("Уведомления","Alerts"):kind=="joined"?T("Вошли в голосовой канал","Joined voice"):kind=="profile"?T("Профиль","Profile"):kind=="room"?T("Состав канала","Room members"):uri.Host);
         f.Size=new Size(kind=="browser"?1090:790,720);f.MinimumSize=new Size(500,400);
         f.StartPosition=FormStartPosition.CenterParent;f.BackColor=BackColor;
         c.ui.DefaultBackgroundColor=BackColor;c.ui.Dock=DockStyle.Fill;
@@ -480,7 +482,7 @@ sealed class RadarWindow : Form {
                 if(msg=="ready"){ready=true;SendWeb();return;}
                 if(msg.StartsWith("sensor:",StringComparison.Ordinal)){OpenSensor(msg.Substring(7));return;}
                 if(msg=="health")server.Probe();
-                if(msg=="room" || msg=="health" || msg=="mod" || msg=="profile" || msg=="alerts"){OpenView(msg,"");return;}
+                if(msg=="joined" || msg=="room" || msg=="health" || msg=="mod" || msg=="profile" || msg=="alerts"){OpenView(msg,"");return;}
                 if(msg=="historySize" || msg=="listSize"){HistorySize(msg=="historySize");return;}
                 if(msg=="drag" || msg=="resize"){
                     ReleaseCapture();
@@ -496,14 +498,18 @@ sealed class RadarWindow : Form {
                 if(msg.StartsWith("activity:")){
                     if(!Visible||WindowState==FormWindowState.Minimized){
                         var fields=msg.Substring(9).Split('\n');
-                        if(fields.Length==2){
-                            if(activity==null)activity=new ActivityCard(Reveal);
-                            activity.Present(fields[0],fields[1],theme);
+                        if(fields.Length==3 && int.TryParse(fields[0],out activityBatch)){
+                            if(activity==null)activity=new ActivityCard(()=>{
+                                Reveal();
+                                if(activityBatch>0 && ready)web.CoreWebView2.PostWebMessageAsString("joined:"+activityBatch);
+                            });
+                            activity.Present(fields[1],fields[2],theme);
                         }
                     }
                     return;
                 }
                 if(msg=="show"){Reveal();return;}
+                if(msg=="toggle"){ToggleRadar();return;}
                 if(msg=="hide"){Conceal();return;}
                 if(msg.StartsWith("theme:") && themes.Contains(msg.Substring(6))){
                     if(theme==msg.Substring(6))return;
@@ -639,8 +645,8 @@ sealed class RadarWindow : Form {
         var json=rows.Last().StartsWith("W\t")?rows.Last().Substring(2):null;
         if(!buildReported && json!=null){
             try{
-                var active=json.Contains("\"radarBuild\":9048");
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9048":"legacy");
+                var active=json.Contains("\"radarBuild\":9049");
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9049":"legacy");
                 buildReported=active;
             }catch(IOException){}catch(UnauthorizedAccessException){}
         }

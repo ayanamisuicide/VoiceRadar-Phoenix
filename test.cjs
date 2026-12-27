@@ -10,7 +10,7 @@ async function boot(storage={}, missing=false,config={}) {
     gateway:new Proxy({},{get:(_,k)=>k==='onSend'?config.onSend:missing && k==='voiceStateUpdate'?undefined:k}),
     storage:{delete:k=>delete storage[k],set:(k,v)=>storage[k]=structuredClone(v),get:k=>structuredClone(storage[k])},
     on:(k,fn)=>events[k]=fn,onAccountSwitch:f=>change=f,onUnload:f=>unload=f,
-    sleep:n=>n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
+    sleep:n=>[2500,1200].includes(n)?(config.notifySleep?.(n)||Promise.resolve()):n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
     discord:{patch:config.patch,get:config.get,voice:config.voice,me:config.me || (async()=>({id:'1'}))},
     stores:{sql:config.sql || (async()=>[{k:'0010:0020',name:'Общий'}])},
     ui:{addAccountButton:config.addAccountButton,addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{config.menu?.(o);if(o.target==="channel")channelMenu=o;else if(o.target==="user")menu=o.children[0];return ()=>{};},}
@@ -93,7 +93,7 @@ test('Снимок входа не вызывает уведомлений, па
  assert.equal(a.alerts.length,0);
  a.events.passiveUpdateV2({guild_id:'11',updated_voice_states:[{user_id:'2',channel_id:'32'}]});
  a.events.passiveUpdateV2({guild_id:'10',removed_voice_states:['2']});
- assert.equal(a.alerts.length,1);assert.equal(a.storage.history_1_2[0].kind,'move');
+ await flush();assert.equal(a.alerts.length,1);assert.equal(a.storage.history_1_2[0].kind,'move');
  a.events.passiveUpdateV2({guild_id:'11',removed_voice_states:['2']});
  assert.equal(a.storage.history_1_2[0].kind,'leave');
 });
@@ -605,7 +605,7 @@ test('История по выбору сохраняет снимок и соб
  a.voice('1');a.voice('3','20',{member:{nick:'Алиса'}});a.voice('2','20',{member:{nick:'Ира'}});
  a.voice('3','30');a.voice('1','40');a.voice('1','40',{self_mute:true});
  const before=a.storage.history_1_2.find(e=>e.kind==='meeting').snapshot;
- assert.deepEqual(before,{names:['Вы','Алиса','Ира'],count:3,device:'Браузер'});
+ assert.deepEqual(before,{ids:['1','3','2'],names:['Вы','Алиса','Ира'],count:3,device:'Браузер'});
  assert.equal(a.storage.radar_1.log.filter(e=>e.id==='1'&&e.kind==='move').length,1);
  a.click('Лента');await flush();assert.match(a.text(),/Вы, Алиса, Ира/);
 });
@@ -677,7 +677,7 @@ test('WebView2 управляет звонком с закрытой панел�
 });
 async function webFixture(config={}){
  let packet,cmd;
- const a=await boot({},false,{...config,fetch:async(url,opt)=>{
+ const a=await boot(config.storage||{},false,{...config,fetch:async(url,opt)=>{
    if(url.endsWith('/pair'))return {ok:true,text:()=>'VR1 '+'B'.repeat(32)+(config.bridge===false?'':' VOICE')};
    if(url.endsWith('/order')&&config.order)return {ok:true,text:()=>config.order(opt.body)};
    packet=JSON.parse(opt.body.split('\n').at(-1).slice(2));
@@ -758,7 +758,7 @@ test('Неизвестный момент смены канала помечае
 });
 test('Следование делает паузу в соответствии с настройкой',async()=>{
  const a=await mod();a.click('Сервис');
- a.sections().find(s=>s.title==='Интервал следования').onChange('60');a.click('В голосе');
+ a.sections().find(s=>s.title==='Интервал следования').onInput('60');a.click('В голосе');
  await a.approve('Следовать');a.voice('1','30');a.add(5000);a.voice('2','40');await flush();assert.equal(a.calls.length,1);
  a.add(56000);a.tick();await flush();assert.equal(a.calls.length,2);
 });
@@ -785,7 +785,7 @@ test('Встроенный браузер получает настроенну�
 test('Уведомления открывают историю и удаляются отдельно от журнала',async()=>{
  const a=await webFixture();
  await a.poll(a.model().users[0].menu.find(b=>b.label==='Уведомлять').onPress);
- a.voice('2','30');await a.poll();assert.ok(a.model().notices.length);
+ a.voice('2','30');await flush();await a.poll();assert.ok(a.model().notices.length);
  await a.poll(a.model().notices[0].open.onPress);assert.equal(a.model().facts.id,'2');
  const size=a.model().facts.size;await a.poll(a.model().clearAlerts.onPress);
  assert.equal(a.model().notices.length,0);assert.equal(a.model().facts.size,size);
@@ -941,7 +941,7 @@ test('Группы по четыре ждут ответы, при 429 след�
 test('Уведомление не подключает в старый канал после смены комнаты',async()=>{
  const orders=[];const a=await webFixture({order:b=>{orders.push(b);return 'offline'}});
  const bell=a.model().users[0].menu.find(b=>b.label==='Уведомлять');await a.poll(bell.onPress);
- a.voice('2','30');await a.poll();const join=a.model().notices[0].join;
+ a.voice('2','30');await flush();await a.poll();const join=a.model().notices[0].join;
  assert.ok(join);a.voice('2','40');await a.poll(join.onPress);assert.deepEqual(orders,[]);
 });
 
@@ -1137,4 +1137,96 @@ test('9048: detached room follows the channel while Mod View follows the person'
  assert.equal(a.model().roomPanel.people.length,1);
  assert.equal(a.model().pop.currentGuild,'10');
  a.unload();
+});
+
+test('9049: one movement for each shared room, distinct people remain filterable',async()=>{
+ const a=await webFixture();
+ a.voice('3');a.add(2000);a.voice('1',null);await a.poll();
+ await a.poll(a.model().nav[2].onPress);
+ const events=()=>a.model().sections.filter(s=>s.timeline);
+ assert.equal(events().filter(s=>s.timeline[0].kind==='end').length,1);
+ assert.equal(events()[0].participants.length,2);
+ assert.equal(events().filter(s=>s.timeline[0].kind==='meeting').length,2);
+ await a.poll(a.section('field').onInput,'Анна');
+ assert.equal(events()[0].eventName,'Вы');
+ assert.deepEqual(events()[0].participants.map(p=>p.name),['Анна']);
+ a.unload();
+});
+test('9049: feed reaches past the shared 200 entry limit',async()=>{
+ const a=await webFixture();
+ a.voice('3');
+ for(let i=0;i<110;i++){
+   a.add(1000);a.voice('2',i%2?'30':'40');a.voice('3',i%2?'30':'40');
+ }
+ await a.poll(a.model().nav[2].onPress);
+ assert.equal(a.model().sections.filter(s=>s.timeline).length,60);
+ for(let i=0;i<10&&a.section('older');i++)await a.poll(a.section('older').onPress);
+ const expected=a.storage.history_1_2.length+a.storage.history_1_3.length;
+ assert.ok(expected>200);
+ assert.equal(a.model().sections.filter(s=>s.timeline).length,expected);
+ a.unload();
+});
+test('9049: personal history pages by three distinct dates, including old snapshots without IDs',async()=>{
+ const lines=Array.from({length:7},(_,i)=>({id:'2',kind:'join',name:'X',time:1700000000000-i*172800000,text:'row '+i,snapshot:{count:1,names:['old']}}));
+ const a=await webFixture({storage:{history_1_2:lines}});
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='История').onPress);
+ const days=()=>new Set(a.model().sections.filter(s=>s.timeline).map(s=>s.eventDate)).size;
+ assert.equal(days(),3);assert.equal(a.section('older').hidden,4);
+ assert.equal(a.model().sections.find(s=>s.timeline?.[0].then?.length).timeline[0].pastProfiles,undefined);
+ await a.poll(a.section('older').onPress);assert.equal(days(),6);
+ await a.poll(a.section('older').onPress);assert.equal(days(),7);assert.equal(a.section('older'),undefined);
+ a.unload();
+});
+test('9049: past profile uses recorded ID after leave; no automatic opening',async()=>{
+ const a=await webFixture();
+ await a.poll(a.model().nav[3].onPress);
+ await a.poll(a.model().sections.find(s=>s.title==='Записывать состав и устройства в историю').onToggle,true);
+ a.voice('3');a.voice('2','30');await a.poll();
+ await a.poll(a.model().users[0].menu.find(b=>b.label==='История').onPress);
+ const event=a.model().sections.find(s=>s.timeline?.[0].pastProfiles).timeline[0];
+ assert.equal(a.links.length,0);
+ await a.poll(event.pastProfiles[1].onPress);
+ assert.deepEqual(a.links,['discord://-/users/2']);
+ a.unload();
+});
+test('9049: join debounce and batching, live joined list and account reset',async()=>{
+ const timers=[];
+ const a=await webFixture({notifySleep:ms=>new Promise(resolve=>timers.push({ms,resolve}))});
+ a.voice('3');a.voice('4');await a.poll();
+ for(const user of ['2','3','4'])await a.poll(a.model().users.find(p=>p.id===user).menu.find(b=>b.label==='Уведомлять').onPress);
+ for(const id of ['2','3','4'])a.voice(id,'30');
+ a.voice('4',null);await a.poll();
+ assert.equal(a.model().notices.length,0);
+ assert.deepEqual(timers.map(t=>t.ms),[2500,2500,2500]);
+ timers.splice(0).forEach(t=>t.resolve());await flush();
+ assert.deepEqual(timers.map(t=>t.ms),[1200]);timers[0].resolve();await flush();await a.poll();
+ const n=a.model().notices[0];assert.equal(n.batch,true);assert.equal(a.model().joined,null);
+ await a.poll(n.open.onPress);
+ assert.deepEqual(a.model().joined.rows.map(r=>r.card.id),['2','3']);
+ a.voice('2',null);await a.poll();assert.equal(a.model().joined.rows[0].card.online,false);
+ a.change('9');await flush();await a.poll();assert.equal(a.model().joined,null);a.unload();
+});
+test('9049: panel toggles, settings persist and invalid delay is ignored',async()=>{
+ let press,removed=0;
+ const a=await webFixture({addAccountButton:options=>{press=options.onPress;return ()=>removed++}});
+ press();await a.poll();const first=a.model().wake;assert.ok(first<0);
+ press();await a.poll();assert.ok(a.model().wake<first);
+ await a.poll(a.model().nav[3].onPress);
+ const option=t=>a.model().sections.find(s=>s.title===t);
+ await a.poll(option('Кнопка на панели аккаунта').onToggle,false);
+ assert.equal(removed,1);assert.equal(a.storage.radar_1.panelOff,true);
+ for(const value of ['0','17.25','300'])await a.poll(a.section('cooldown').onInput,value);
+ for(const value of ['-2','301','NaN',''])await a.poll(a.section('cooldown').onInput,value);
+ assert.equal(a.storage.radar_1.followDelay,300);
+ const mark=option('Отмечать вход и выход из общего звонка');
+ assert.deepEqual(mark.options.map(o=>o.value),['1','2','3','4','5']);
+ await a.poll(mark.onChange,'4');assert.equal(a.storage.radar_1.highlight,4);
+ a.unload();
+});
+test('9049: calendar age accounts for the end of February and leap years',async()=>{
+ const code=source.slice(source.indexOf('function calendarAge'),source.indexOf('function resetResults'));
+ const age=vm.runInNewContext(code+';calendarAge');
+ const from=new Date(2020,1,29,12).getTime();
+ assert.deepEqual({...age(from,new Date(2023,2,1,12).getTime())},{years:3,months:0,days:1});
+ assert.deepEqual({...age(from,new Date(2024,1,29,11).getTime())},{years:3,months:11,days:30});
 });

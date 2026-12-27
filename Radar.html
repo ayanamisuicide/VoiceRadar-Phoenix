@@ -587,6 +587,14 @@ body button.switch::before{transition:transform .39s cubic-bezier(.2,.8,.2,1),ba
 .noticePerson,.roomMember{display:flex;align-items:center;gap:10px;padding-block:6px}
 .noticePerson .ava,.roomMember .ava{width:32px;height:32px;flex:none}
 body.logView .timeline .line{border-left:2px solid #6875bc}
+body.logView .timeline .line time{width:auto;font-variant-numeric:tabular-nums}
+.timeline .pastProfiles{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.eventHead .eventFaces{display:flex;flex-wrap:wrap;gap:4px}
+.eventFaces .ava{width:24px;height:24px}
+.child.joined .person{margin-bottom:8px}
+.slot input.seconds{width:108px;padding:7px;border-radius:8px;background:transparent;color:inherit;border:1px solid #8188a777}
+.olderDays{width:100%;margin:8px 0}
+
 body.logView .timeline .line.gap{border-left:2px dashed #9198a9}
 body.logView .timeline .line.move:before{content:'↑';font-weight:bold;line-height:14px;text-align:center;width:14px;height:14px;left:-8px;top:3px;color:white;background:#5564be}
 body.logView .timeline .line.leave:before{background:#e98787}
@@ -637,8 +645,9 @@ Object.assign(english,{
  'Проверить обновления':'Check for updates','Сначала в голосе · Недавние':'Voice users first · Recent',
  'Запоминать новых собеседников':'Remember new contacts','Состав канала':'Channel members','Только закреплённые':'Pinned only'
 });
+Object.assign(english,{'Кнопка на панели аккаунта':'Account panel button','2 мин':'2 min','4 мин':'4 min'});
 const child=window.viewKind||'main';
-let openedRoom=0,modServer='',openedPop=0,seenEpoch,siteIdentity,filterKind='all',historyQuery='',toastKey=0,realTip,tipDelay;
+let openedJoined=0,openedRoom=0,modServer='',openedPop=0,seenEpoch,siteIdentity,filterKind='all',historyQuery='',toastKey=0,realTip,tipDelay;
 const L=(ru,en)=>state?.lang==='en'?en:ru;
 const translationKeys=Object.keys(english).filter(k=>/[А-Яа-яЁё]/.test(k)).sort((a,b)=>b.length-a.length);
 const phrases=new RegExp('(?<![А-Яа-яЁё])(?:'+translationKeys.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![А-Яа-яЁё])','gu');
@@ -658,6 +667,13 @@ document.addEventListener('pointerover',e=>{
 });
 document.addEventListener('pointerout',e=>{if(e.target.closest('[data-tip]'))hideTip()});
 document.addEventListener('pointerdown',hideTip,true);
+function accountAge(f){
+ if(!f.ageParts)return '';
+ if(state.lang!=='en')return f.age;
+ const {years,months,days}=f.ageParts;
+ const unit=(n,u)=>n?n+' '+u+(n===1?'':'s'):'';
+ return [unit(years,'year'),unit(months,'month'),!years&&unit(days,'day')].filter(Boolean).join(' ')||'less than a day'
+}
 function factsCard(f){
  const group=el('section','facts');
  const first=el('div','factHead'),info=el('div','grow');if(child==='main')first.onmousedown=e=>{if(e.button===0&&!e.target.closest('button'))send('drag')};
@@ -679,7 +695,7 @@ function factsCard(f){
   [L('Последняя встреча','Last time with you'),f.seen,f.total?tr('Всего вместе')+' · '+f.total+' · '+L('Встреч','Meetings')+' '+f.meetings:''],
   [L('За неделю','This week'),String(f.joins),L('входов и переходов','joins and moves')],
   [L('Статус','Status'),translated(f.status),translated(f.flags)],
-  [L('Аккаунт создан','Account made'),f.created?.split('-').reverse().join('.'),''],
+  [L('Аккаунт создан','Account made'),f.created?.split('-').reverse().join('.'),accountAge(f)],
   [L('Текущий сервер','Member of the server they are in'),server,f.joined?L('с ','since ')+f.joined:''],
   [L('В друзьях','Friend'),f.friend===undefined?'—':f.friend?L('да','yes'):L('нет','no'),'']
  ];
@@ -695,13 +711,7 @@ function factsCard(f){
  return group
 }
 function alertGroups(m){
- const groups=[];
- for(const a of m.notices||[]){
-  const g=groups.at(-1);
-  if(g&&(g.channel||g.join)&&(a.channel||a.join)&&g.at-a.at<5000)g.items.push(a);
-  else groups.push({...a,items:[a]})
- }
- return groups
+ return (m.notices||[]).map(a=>({...a,items:[a]}));
 }
 function alertCard(g,compact){
  const panel=el('div','alertCard'),n=g.items.reduce((a,b)=>a+(b.count||1),0);
@@ -713,7 +723,7 @@ function alertCard(g,compact){
    note.append(el('div','desc',(g.items.length>1?a.title+' · ':'')+translated(a.body)));
    panel.append(note);
    const row=el('div','row');
-   for(const [k,t] of [['open','История'],['join',L('Войти','Join')],['channel','Открыть канал']])if(a[k])row.append(btn(t,()=>{
+   for(const [k,t] of [['open',a.batch?L('Открыть список','Open list'):'История'],['join',L('Войти','Join')],['channel','Открыть канал']])if(a[k])row.append(btn(t,()=>{
     const item=model.notices.find(x=>x.key===a.key);if(item?.[k]){act(item[k].onPress);send('show')}
    }));
    if(row.children.length)panel.append(row)
@@ -726,7 +736,7 @@ function renderNotice(m){
  $('alerts').replaceChildren(art('Bell')); $('alerts').append(String((m.notices||[]).length));
  if(!g){$('toast').replaceChildren();return}
  if(g.key===toastKey||Date.now()-g.at>15000)return;
- if(model&&Date.now()-g.at<8000)send('activity:'+g.title.replace(/[\r\n]/g,' ')+'\n'+translated(g.items[0].body).replace(/[\r\n]/g,' '));
+ if(model&&Date.now()-g.at<8000)send('activity:'+(g.batch?g.key:0)+'\n'+g.title.replace(/[\r\n]/g,' ')+'\n'+translated(g.items[0].body).replace(/[\r\n]/g,' '));
  toastKey=g.key;clearTimeout(toastTimer);$('toast').replaceChildren(alertCard(g,true));toastTimer=setTimeout(()=>$('toast').replaceChildren(),9000)
 }
 function renderChild(){
@@ -738,12 +748,19 @@ function renderChild(){
  list.renderLang=state.lang;
  rev=state.data.rev;model=m;busy=false;
  document.body.className='child '+child;
- const title=child==='sensor'?'Discord Sensor':child==='room'?L('Состав канала','Room members'):child==='mod'?'Mod View':child==='health'?'Диагностика':child==='alerts'?'Уведомления':child==='browser'?'Сайт профиля':'Профиль';
+ const title=child==='joined'?L('Вошли в голосовой канал','Joined voice'):child==='sensor'?'Discord Sensor':child==='room'?L('Состав канала','Room members'):child==='mod'?'Mod View':child==='health'?'Диагностика':child==='alerts'?'Уведомления':child==='browser'?'Сайт профиля':'Профиль';
  document.querySelector('h1').textContent=tr(title);$('stats').textContent=child==='browser'?f?.name||'':m.channel;
  $('min').textContent='×';$('min').onclick=()=>send('close');$('min').title=tr('Закрыть');
  const open=[...list.querySelectorAll('details')].map(e=>e.open);
  list.replaceChildren();$('foot').replaceChildren();
- if(child==='sensor'){
+ if(child==='joined'){
+   if(!m.joined){send('close');return}
+   $('stats').textContent=String(m.joined.rows.length);
+   for(const row of m.joined.rows)list.append(card(row.card,row.buttons));
+   $('stats').textContent=L('Только те, о ком было уведомление','Only people in the notification');
+   document.querySelector('h1').textContent+=' · '+m.joined.rows.length;
+   if(!m.joined.rows.length)list.append(el('div','box',L('Этих участников больше нет в радаре','No longer in the radar')));
+ }else if(child==='sensor'){
    const tools=el('div','row');
    for(const [cmd,label] of [['back','←'],['forward','→'],['reload','↻']])tools.append(btn(label,()=>send(cmd)));
    list.append(tools);
@@ -960,7 +977,7 @@ function card(s,buttons,old){
    r.ondragleave=()=>r.style.borderColor='';
    r.ondrop=e=>{e.preventDefault();r.style.borderColor='';typing=false;act(s.onDrop,e.dataTransfer.getData('application/x-radar'))};
  }
- const open=()=>act(s.profile.onPress);a.onclick=open;a.style.cursor='pointer';name.append(btn(s.title,open,'name'));
+ const open=()=>{act(s.profile.onPress);if(child==='joined')send('show')};a.onclick=open;a.style.cursor='pointer';name.append(btn(s.title,open,'name'));
  devices(s,name);
  if(s.mark)name.dataset.tip=tr(s.mark);
  const [place,...details]=s.text.split('\n'),when=el('div','lastSeen');
@@ -1258,6 +1275,25 @@ function draw(m){
  while(rows.length){
  const s=rows.shift();
  if(m.history&&m.facts&&s.type==='text'&&(s.title==='О собеседнике'||s.text?.startsWith('ID '+m.facts.id+'\n'))){box=null;continue}
+ if(s.type==='older'){
+   list.append(btn(L('Показать ещё','Show more')+' ('+s.hidden+')',()=>act(s.onPress),'olderDays'));box=null;continue
+ }
+ if(s.type==='cooldown'){
+   const slot=el('label','slot'),input=el('input');
+   input.type='number';input.className='seconds';input.min=0;input.max=300;input.step='0.001';input.required=true;
+   input.value=s.value;input.onfocus=()=>{typing=true};
+   input.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.stopPropagation();if(e.key==='Escape')input.value=s.value;input.blur()}};
+   input.onblur=()=>{
+     typing=false;
+     if(!input.checkValidity()){input.value=s.value;return}
+     const current=state.data?.model.sections.find(v=>v.type==='cooldown');
+     if(current&&state.data.model.accountEpoch===m.accountEpoch&&Number(input.value)!==current.value){
+       rev=state.data.rev;act(current.onInput,input.value)
+     }
+   };
+   slot.append(el('span','grow',L('Интервал следования, с','Auto-join cooldown, s')),input);
+   list.append(slot);box=null;continue
+ }
  if(s.type==='more'){
    const tail=btn(L('Загрузить ещё','Load more'),()=>act(s.onPress),'moreRows');
    list.append(tail);continue
@@ -1287,7 +1323,14 @@ function draw(m){
    head.append(el('strong','grow',s.eventName||s.title),el('time','',s.timeline[0].at.slice(6)));
    if(s.menu?.length){head.append(dots(s));attachMenu(entry,s)}
    const who={name:s.eventName,avatar:s.avatar};
-   const face=avatar(who);
+   const face=avatar(who),faces=el('div','eventFaces');
+   for(const p of s.participants||[]){
+     const img=avatar(p);img.title=p.name;
+     if(Number.isInteger(p.onPress)){img.style.cursor='pointer';img.onclick=()=>act(p.onPress)}
+     faces.append(img)
+   }
+   if(s.extraCount)faces.append(el('small','', '+'+s.extraCount));
+   if(faces.childElementCount)head.insertBefore(faces,head.querySelector('time'));
    const history=rows[0]?.buttons?.find(b=>b.label.startsWith('История · '));
    if(history){
      rows.shift();
@@ -1464,7 +1507,7 @@ function liveButton(s){
  };
  b.onmouseleave=()=>{if(!previewTarget?.full)hideHover()};return b
 }
-function lookup(id){return [...model.sections,...model.users,model.facts,model.pop].find(s=>s?.id===id&&s.menu)}
+function lookup(id){return [...(model.joined?.rows||[]).map(r=>r.card),...model.sections,...model.users,model.facts,model.pop].find(s=>s?.id===id&&s.menu)}
 function showHover(s){
  if(!previewTarget)return;
  if(previewTarget.until<Date.now()||!s){hideHover();return}
@@ -1487,7 +1530,14 @@ function timeline(s){
    line.append(el('time','',(document.body.classList.contains('logView')?item.at.slice(6,11):item.at)+(item.device?'  ·  '+translated(item.device):'')),el('div','desc',translated(item.detail)));
    if(item.then?.length||item.now?.length){
      let details=el('details');details.append(el('summary','',tr('Состав канала')+'  ·  '+(item.count??'—')+' → '+item.now.length));
-     if(item.then.length)details.append(el('div','desc',tr('Тогда')+'  ·  '+item.then.join(', ')));
+     if(item.then?.length){
+       const group=el('div','pastProfiles',tr('Тогда')+' · ');
+       item.then.forEach((name,i)=>{
+         const open=item.pastProfiles?.[i]?.onPress;
+         group.append(Number.isInteger(open)?btn(name,()=>act(open),'peer'):el('small','',name))
+       });
+       details.append(group)
+     }
      if(item.now.length){details.append(el('div','dim',tr('Сейчас')));for(const p of item.now)details.append(Number.isInteger(p.onPress)?btn(p.name,()=>act(p.onPress)):el('small','',p.name))}
      line.append(details)
    }
@@ -1501,7 +1551,10 @@ function sideCard(u){
  const head=el('div','sideTitle');head.append(b);if(u.menu)head.append(dots(u));group.append(head);
  attachMenu(group,u);
  const actions=el('div','sideActions');
- for(const a of u.menu||[])if(['Закрепить','Открепить','Уведомления ✓','Уведомлять','Магнит','Отключить магнит','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Отключить от звонка'].includes(a.label))actions.append(action(a,true));
+ for(const a of u.menu||[])if(['Закрепить','Открепить','Уведомления ✓','Уведомлять','Следовать за участником','Остановить следование','Магнит','Отключить магнит','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Отключить от звонка'].includes(a.label))actions.append(action(a,true));
+ for(const follow of actions.querySelectorAll('[data-action="Следовать за участником"],[data-action="Остановить следование"]')){
+   describe(follow,follow.dataset.action);follow.classList.add('ico');follow.replaceChildren(art('Target'))
+ }
  sensorButton(actions,u.id);
  if(u.live)actions.append(liveButton(u));group.append(actions);return group
 }
@@ -1676,6 +1729,11 @@ document.querySelector('h1').ondblclick=()=>send('center');$('options').onclick=
 $('health').replaceChildren(art('Health'));$('options').replaceChildren(art('Gear'));
 $('health').onclick=()=>send('health');$('alerts').onclick=()=>send('alerts');
 chrome.webview.addEventListener('message',e=>{
+ if(typeof e.data==='string'&&e.data.startsWith('joined:')){
+   const entry=state?.data?.model?.notices?.find(n=>n.batch&&n.key===Number(e.data.slice(7)));
+   if(entry?.open){rev=state.data.rev;act(entry.open.onPress)}
+   return
+ }
  if(typeof e.data==='string' && e.data.startsWith('command:')){siteRequest(e.data.slice(8));return}
  if(typeof e.data==='string'){if(e.data.startsWith('data:audio/'))playData(e.data);return}
  const bridgeChanged=state?.voiceOnline!==e.data.voiceOnline||state?.voiceProbe!==e.data.voiceProbe;const oldLanguage=state?.lang;state=e.data;appearance();
@@ -1690,7 +1748,7 @@ chrome.webview.addEventListener('message',e=>{
  document.documentElement.lang=state.lang;
  describe($('health'),tr('Диагностика'));describe($('alerts'),tr('Уведомления'));describe($('options'),tr('Окно и звук'));describe($('min'),tr('Закрыть'));
  const fresh=state.data?.model;
- if(child==='main' && fresh && fresh.radarBuild!==9048){
+ if(child==='main' && fresh && fresh.radarBuild!==9049){
    $('list').replaceChildren(el('div','box',L('Завершите Discord через трей и запустите Sunbird снова.','Quit Discord from the tray and restart Sunbird.')));
    $('stats').textContent=L('Старая версия Sunbird-плагина. Полностью перезапустите Discord.','Old plugin loaded. Fully restart Discord.');
    return;
@@ -1708,10 +1766,11 @@ chrome.webview.addEventListener('message',e=>{
  }
  if(fresh && seenEpoch!==undefined&&seenEpoch!==fresh.accountEpoch){portraits.clear();send('resetViews');openedPop=0;dismiss();light.close();hideHover();$('toast').replaceChildren();typing=false;clearTimeout(debounce)}
  if(fresh)seenEpoch=fresh.accountEpoch;
+ if(fresh?.joined&&fresh.joined.serial!==openedJoined){openedJoined=fresh.joined.serial;send('joined')}
  if(fresh?.roomPanel&&fresh.roomPanel.serial!==openedRoom){openedRoom=fresh.roomPanel.serial;send('room')}
  if(fresh?.pop&&fresh.popSerial!==openedPop){openedPop=fresh.popSerial;send(fresh.popKind==='mod'?'mod':fresh.popKind==='browser'&&fresh.pop.href?'site:'+fresh.pop.href:'profile')}
  const next=state.data?.model.wake||0;
- if(next && next!==wake)send('show');
+ if(next && next!==wake)send(next<0?'toggle':'show');
  wake=next;
  const status=document.querySelector('.status');
  if(!state.data)status.textContent=state.lang==='en'?(state.data?'●  Connected':'Waiting'):(state.data?'●  Подключено':'Ожидание');
