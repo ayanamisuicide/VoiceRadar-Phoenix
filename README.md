@@ -6,15 +6,31 @@
 
 **Кто сейчас в голосе, где вы пересекались и в какой комнате появилось место.**
 
-Windows x64 · Sunbird · Версия **3.2.0** · <kbd>Alt</kbd> + <kbd>2</kbd>
+[![Версия](https://img.shields.io/github/v/release/ayanamisuicide/VoiceRadar-Phoenix?display_name=tag&label=релиз&color=5865F2)](https://github.com/ayanamisuicide/VoiceRadar-Phoenix/releases/latest)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4?logo=windows&logoColor=white)](#установка-на-windows)
+[![Лицензия](https://img.shields.io/github/license/ayanamisuicide/VoiceRadar-Phoenix?label=лицензия)](LICENSE)
 
-**[Последний опубликованный релиз для Windows x64](https://github.com/ayanamisuicide/VoiceRadar-Phoenix/releases/latest)** · [Установка](#install) · [Ход переноса](#port) · [Планы](#plans) · [Что изменилось](#changes) · [Ограничения](#limits) · [Помощь](#help)
+Windows x64 · Sunbird · **3.2.0** · <kbd>Alt</kbd> + <kbd>2</kbd>
+
+**[Скачать](https://github.com/ayanamisuicide/VoiceRadar-Phoenix/releases/latest)** · [Установка](#установка-на-windows) · [Возможности](#возможности) · [Перенос](#как-идёт-перенос) · [Помощь](#если-что-то-пошло-не-так)
 
 </div>
 
 ![Главное окно с недавними собеседниками, голосовыми каналами и кнопками управления](VoiceRadarWindow.png)
 
 <sub>На снимках показана предыдущая версия с демонстрационными именами. Внешний вид отдельных элементов в 3.2.0 может отличаться.</sub>
+
+## Возможности
+
+| 👥 Люди | 🕘 История | 🔔 Уведомления |
+|---|---|---|
+| Недавние и закреплённые собеседники, поиск по голосовым каналам и вкладка «Со мной». | Личные журналы встреч, переходы между комнатами, состав канала и время вместе. | Входы, выходы, эфиры и свободные места со звуками и компактными карточками. |
+
+| 🧭 Управление | 🪟 Отдельное окно | 🔒 Локальные данные |
+|---|---|---|
+| Меню каналов и пользователей, следование и перенос при поддержке голосового моста. | WebView2, запоминание размеров и позиции, горячая клавиша <kbd>Alt</kbd> + <kbd>2</kbd>. | История хранится на вашем компьютере отдельно для каждого аккаунта. |
+
+> **Важно:** VoiceRadar — это плагин для Discord Phoenix/Sunbird, а не самостоятельный Discord-клиент.
 
 <a id="install"></a>
 ## Установка на Windows
