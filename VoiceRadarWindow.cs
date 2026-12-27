@@ -298,15 +298,17 @@ sealed class RadarWindow : Form {
     string T(string ru,string en){return language=="en"?en:ru;}
     void RefreshWindow(Companion c){
         if(!c.ready || c.form.IsDisposed || c.ui.IsDisposed)return;
+        if(c.kind=="sensor")c.ui.Height=(int)(94*zoom/100.0);
         if(c.kind=="browser")c.ui.Height=(int)(143*zoom/100.0);
-        if(c.kind!="browser")c.form.Text="VoiceRadar   /   "+(c.kind=="mod"?T("Модерация","Mod View"):c.kind=="health"?T("Диагностика","Diagnostics"):c.kind=="alerts"?T("Уведомления","Alerts"):T("Профиль","Profile"));
+        if(c.kind=="room")c.form.Text="VoiceRadar / "+T("Состав канала","Room members");
+        else if(c.kind!="browser"&&c.kind!="sensor")c.form.Text="VoiceRadar   /   "+(c.kind=="mod"?T("Модерация","Mod View"):c.kind=="health"?T("Диагностика","Diagnostics"):c.kind=="alerts"?T("Уведомления","Alerts"):T("Профиль","Profile"));
         c.ui.ZoomFactor=zoom/100.0;
         c.ui.CoreWebView2.PostWebMessageAsJson(StateJson(c.kind));
     }
     async void OpenView(string kind,string address){
-        if(kind!="profile" && kind!="health" && kind!="browser" && kind!="alerts")return;
+        if(kind!="profile" && kind!="mod" && kind!="room" && kind!="sensor" && kind!="health" && kind!="browser" && kind!="alerts")return;
         Uri uri=null;
-        if(kind=="browser" && (!Uri.TryCreate(address,UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.UserInfo.Length!=0 || !uri.IsDefaultPort || uri.HostNameType!=UriHostNameType.Dns))return;
+        if((kind=="browser"||kind=="sensor") && (!Uri.TryCreate(address,UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.UserInfo.Length!=0 || !uri.IsDefaultPort || uri.HostNameType!=UriHostNameType.Dns))return;
         var old=windows.FirstOrDefault(x=>x.kind==kind);
         if(old!=null){
             if(old.target==address){if(old.site!=null&&old.site.CoreWebView2!=null&&old.site.Source!=null&&old.site.Source.AbsoluteUri!=address)old.site.CoreWebView2.Navigate(address);old.form.Show();old.form.WindowState=FormWindowState.Normal;old.form.Activate();RefreshWindow(old);return;}
@@ -314,11 +316,11 @@ sealed class RadarWindow : Form {
         }
         var c=new Companion{kind=kind,target=address,form=new Form{Icon=this.Icon},ui=new WebView2()};
         var f=c.form;
-        f.Text="VoiceRadar   /   "+(kind=="mod"?T("Модерация","Mod View"):kind=="health"?T("Диагностика","Diagnostics"):kind=="alerts"?T("Уведомления","Alerts"):kind=="profile"?T("Профиль","Profile"):uri.Host);
+        f.Text="VoiceRadar   /   "+(kind=="mod"?T("Модерация","Mod View"):kind=="health"?T("Диагностика","Diagnostics"):kind=="alerts"?T("Уведомления","Alerts"):kind=="profile"?T("Профиль","Profile"):kind=="room"?T("Состав канала","Room members"):uri.Host);
         f.Size=new Size(kind=="browser"?1090:790,720);f.MinimumSize=new Size(500,400);
         f.StartPosition=FormStartPosition.CenterParent;f.BackColor=BackColor;
         c.ui.DefaultBackgroundColor=BackColor;c.ui.Dock=DockStyle.Fill;
-        if(kind=="browser"){
+        if(kind=="browser"||kind=="sensor"){
             c.ui.Dock=DockStyle.Top;c.ui.Height=(int)(155*zoom/100.0);
             c.site=new WebView2{Dock=DockStyle.Fill,DefaultBackgroundColor=BackColor};
             f.Controls.Add(c.site);
@@ -341,6 +343,7 @@ sealed class RadarWindow : Form {
                 if(m=="ready"){c.ready=true;RefreshWindow(c);return;}
                 if(m=="close"){f.Close();return;}
                 if(m=="show"){Reveal();return;}
+                if(m.StartsWith("sensor:",StringComparison.Ordinal)){OpenSensor(m.Substring(7));return;}
                 if(m=="back" && c.site!=null && c.site.CanGoBack)c.site.GoBack();
                 if(m=="forward" && c.site!=null && c.site.CanGoForward)c.site.GoForward();
                 if(m=="reload" && c.site!=null && c.site.CoreWebView2!=null)c.site.Reload();
@@ -366,6 +369,7 @@ sealed class RadarWindow : Form {
                 e.Handled=true;
                 Uri next;if(e.IsUserInitiated&&Uri.TryCreate(e.Uri,UriKind.Absolute,out next)&&next.Scheme=="https")site.Navigate(next.AbsoluteUri);
             };
+            if(kind=="sensor"){site.Settings.IsWebMessageEnabled=false;site.Navigate(uri.AbsoluteUri);return;}
             bool asking=false;
             site.WebMessageReceived+=(s,e)=>{
                 string m;
@@ -419,11 +423,7 @@ sealed class RadarWindow : Form {
     void OpenSensor(string id){
         string url=SensorUrl(id);
         if(url==null||waiting)return;
-        try{
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});
-        }catch(System.ComponentModel.Win32Exception){
-            MessageBox.Show(this,T("Проверьте браузер по умолчанию.","Check your default browser."),"Discord Sensor");
-        }
+        OpenView("sensor",url);
     }
     void Reveal(){
         if(activity!=null)activity.Hide();
@@ -480,7 +480,7 @@ sealed class RadarWindow : Form {
                 if(msg=="ready"){ready=true;SendWeb();return;}
                 if(msg.StartsWith("sensor:",StringComparison.Ordinal)){OpenSensor(msg.Substring(7));return;}
                 if(msg=="health")server.Probe();
-                if(msg=="health" || msg=="mod" || msg=="profile" || msg=="alerts"){OpenView(msg,"");return;}
+                if(msg=="room" || msg=="health" || msg=="mod" || msg=="profile" || msg=="alerts"){OpenView(msg,"");return;}
                 if(msg=="historySize" || msg=="listSize"){HistorySize(msg=="historySize");return;}
                 if(msg=="drag" || msg=="resize"){
                     ReleaseCapture();
@@ -639,8 +639,8 @@ sealed class RadarWindow : Form {
         var json=rows.Last().StartsWith("W\t")?rows.Last().Substring(2):null;
         if(!buildReported && json!=null){
             try{
-                var active=json.Contains("\"radarBuild\":9047");
-                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9047":"legacy");
+                var active=json.Contains("\"radarBuild\":9048");
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(settings),"runtime-version.txt"),active?"9048":"legacy");
                 buildReported=active;
             }catch(IOException){}catch(UnauthorizedAccessException){}
         }

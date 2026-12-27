@@ -13,7 +13,7 @@ async function boot(storage={}, missing=false,config={}) {
     sleep:n=>n===650?(config.pause?.() || Promise.resolve()):n===150?Promise.resolve():new Promise(resolve=>{if(n===5000)tick=resolve;if(n===300||n===1000)config.loop?.(resolve);}),
     discord:{patch:config.patch,get:config.get,voice:config.voice,me:config.me || (async()=>({id:'1'}))},
     stores:{sql:config.sql || (async()=>[{k:'0010:0020',name:'Общий'}])},
-    ui:{addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{if(o.target==="channel")channelMenu=o;else menu=o;return ()=>{};},}
+    ui:{addAccountButton:config.addAccountButton,addProfileTab:o=>{profileTab=o;return Object.assign(()=>{}, {update:config.refresh});},openUrl:url=>links.push(url),copy:v=>copies.push(v),notify:o=>alerts.push(o),addMenuAction:o=>{config.menu?.(o);if(o.target==="channel")channelMenu=o;else if(o.target==="user")menu=o.children[0];return ()=>{};},}
   };
   // Inspect the view model without creating a Discord panel.
   const instrumented=(config.source||source).replace("  void start();\n})();",
@@ -1110,4 +1110,31 @@ test('Sensor shortcut preserves snowflakes, opens only on click and rejects malf
  assert.equal(sent.length,0);
  buttons[1].onclick();buttons[0].onclick();
  assert.deepEqual(sent,['sensor:987654321098765432','sensor:1234567890123456789']);
+});
+
+test('9048: native controls, account isolation and cleanup',async()=>{
+ const menus={},updates=[];let removed=0;
+ const a=await boot({},false,{menu:o=>menus[o.target]=o,addAccountButton:o=>Object.assign(()=>removed++,{update:x=>updates.push(x)})});
+ assert.equal(menus.status.children.length,3);
+ assert.equal(menus.user.children.length,5);
+ assert.equal(menus.user.visible({id:'1'}),false);
+ assert.equal(menus.user.visible({id:'2',currentUserId:'9'}),false);
+ a.voice('1');a.voice('2');await flush();
+ assert.match(updates.at(-1).label,/: 1$/);
+ a.voice('2',null);await flush();
+ assert.match(updates.at(-1).label,/: 0$/);
+ a.unload();assert.equal(removed,1);
+});
+test('9048: detached room follows the channel while Mod View follows the person',async()=>{
+ const a=await webFixture();
+ const find=label=>a.model().users[0].menu.find(b=>b.label===label);
+ await a.poll(find('Состав в отдельном окне').onPress);
+ assert.equal(a.model().roomPanel.people.length,2);
+ await a.poll(find('Mod View').onPress);
+ assert.equal(a.model().popKind,'mod');
+ assert.equal(a.model().pop.id,'2');
+ a.voice('2','30');await a.poll();
+ assert.equal(a.model().roomPanel.people.length,1);
+ assert.equal(a.model().pop.currentGuild,'10');
+ a.unload();
 });

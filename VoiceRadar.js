@@ -203,7 +203,7 @@
     const at=Date.now(),last=notifications[0];
     const merge=last && at>=last.at && at-last.at<4000 && extra.onPress && last.open && last.title===title && last.body===body;
     if(merge)notifications.shift();
-    webNotice={title,body,at,key:++noticeSerial,count:merge?last.count+1:1,open:extra.onPress?{onPress:extra.onPress}:undefined};
+    webNotice={title,body,avatar:extra.image,at,key:++noticeSerial,count:merge?last.count+1:1,open:extra.onPress?{onPress:extra.onPress}:undefined};
     notifications.unshift(webNotice);notifications.length=Math.min(30,notifications.length);
     try { if(!desk?.ready)ui.notify({title,body,durationMs:6000,...extra}); }
     catch { errors.add("Уведомления недоступны"); }
@@ -340,7 +340,7 @@
     checkClock();
     subscribed.clear();excludedGuilds.clear();bulkSeen=addedGuilds=0;
     contacts.clear();memberships.clear();sources.clear();discordLocale=voiceStatus="";localVoiceBusy=false;
-    notifications=[];popId="";wake=0;webProfile="";webNotice=webFrame=null;unlinkWindow();resetMoves();expireFrames(true);clearFrame(); previewBusy=undefined; cooldown=0; mediaFilter="";
+    notifications=[];detachedRoom=null;popId="";wake=0;webProfile="";webNotice=webFrame=null;unlinkWindow();resetMoves();expireFrames(true);clearFrame(); previewBusy=undefined; cooldown=0; mediaFilter="";
     resetCall();presence.clear();
     eventFilter="all";
     gaps=0;
@@ -982,6 +982,7 @@
           if(sameStay(id,s))requestMove([me],s,"Перейти сюда");
         }));
       }
+      actions.push(button("Состав в отдельном окне",()=>detachRoom(s)));
       actions.push(button("Mod View",()=>showPersonWindow(id,"mod")));
       const own=states.get(me);
       if(autoMove?.target===id){
@@ -1033,10 +1034,26 @@
       return states.get(me)?.selfMute===true && canRun(x,item);
     }finally{if(pendingVoice===token)pendingVoice=undefined;}
   }
+  let detachedRoom=null,roomSerial=0;
   let popKind="profile",popId="",popSerial=0,notifications=[],noticeSerial=0;
   function showPersonWindow(id,kind="profile"){
     if(!valid(id)||id===me||!db||(!states.has(id)&&!db.people[id]))return;
     void loadMemberFacts(id);popKind=kind;popId=id;popSerial++;redraw();
+  }
+  function detachRoom(s){
+    if(!s?.channel)return;
+    detachedRoom={channel:s.channel,guild:s.guild,title:location(s)};
+    roomSerial++;redraw();
+  }
+  function roomPanel(){
+    if(!detachedRoom)return null;
+    const people=[];
+    for(const [id,s] of states){
+      if(s.channel!==detachedRoom.channel||s.guild!==detachedRoom.guild)continue;
+      people.push({id,name:id===me?"Вы":displayName(id),avatar:s.avatar,info:flags(s).join(" · "),
+        open:id===me?null:button("Профиль",()=>showPersonWindow(id))});
+    }
+    return {title:detachedRoom.title,people,serial:roomSerial};
   }
   function personFacts(id){
     if(!valid(id)||id===me)return null;
@@ -1052,6 +1069,8 @@
     }
     const href=lookupSite(db.lookupSite)?db.lookupSite.split("{id}").join(id):"";
     return {id,name:displayName(id),avatar:s?.avatar??avatars.get(id),href,peers,left:r?.left?stamp(r.left):"",
+      currentGuild:s?.guild,shared:[...(memberships.get(id)||[])].filter(([g])=>guilds.has(g)).slice(0,200)
+        .map(([g,date])=>({id:g,name:guilds.get(g),date})),
       friend:contacts.get(id),joined:memberships.get(id)?.get(s?.guild),
       servers:Array.from(memberships.get(id)?.keys()||[]).filter(g=>guilds.has(g)).map(g=>guilds.get(g)).slice(0,200),
       places:[...new Set(events.filter(e=>e.kind==="meeting"&&e.visit?.place?.includes(" / ")).map(e=>e.visit.place.split(" / ")[0]))].slice(0,12),
@@ -1064,7 +1083,7 @@
   function groupedAlerts(){
     const now=Date.now();
     notifications=notifications.filter(n=>now>=n.at && now-n.at<600000).slice(0,30);
-    return notifications.map(n=>({key:n.key,at:n.at,title:n.title,body:n.body,count:n.count,
+    return notifications.map(n=>({key:n.key,at:n.at,avatar:n.avatar,title:n.title,body:n.body,count:n.count,
       open:n.open,join:n.join,channel:n.channel}));
   }
   let roomCounts;
@@ -1118,7 +1137,7 @@
     }
     const model={peeks,previous:button("Назад",()=>navigate(past,future)),nextPage:button("Вперёд",()=>navigate(future,past)),selfVoice:!!p.discord?.voice,nativeVoiceState:!!p.discord?.voiceState,
       subscriptionHook:!!stopSubscriptions,bulkSeen,addedGuilds,tab,nav,sections,users,discordLocale,moderator,
-      radarBuild:9047,preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(id=>!db.people[id].pin&&!db.people[id].bell&&id!==db.focus&&!active.has(id)).length,
+      radarBuild:9048,roomPanel:roomPanel(),preview,recentLimit:{onInput:guard(setRecentLimit)},capacity:db.limit||15,used:ids.filter(id=>!db.people[id].pin&&!db.people[id].bell&&id!==db.focus&&!active.has(id)).length,
       muteAuto:check("Выключать микрофон перед автопереходом",db.muteOnMove,v=>{db.muteOnMove=v;save();redraw();}),pop:personFacts(popId),popSerial,popKind,accountEpoch:generation,
       facts:personFacts(webProfile||selected),health:diagnostics(),
       healthActions:[button("Скопировать отчёт",copyReport),button("Обновить кэш каналов",()=>void loadChannels(generation))],
@@ -2113,6 +2132,7 @@
     p.sleep(150).then(()=>{
       pending=false;
       if (stopped) return;
+      refreshCounter();
       if(desk){desk.renderAt=0;if((!desk.hidden || desk.wake!==wake) && Date.now()-desk.last>=800)void sendWindow(desk);}
     });
   }
@@ -2156,33 +2176,44 @@
     redraw();
   });
   const extraMenus=[];
-  for(const [label,available,open] of [
+  let panelButton,previousCount=-1;
+  function refreshCounter(){
+    if(!panelButton?.update)return;
+    let count=0;
+    for(const id of Object.keys(db?.people||{}))if(id!==me&&states.has(id)&&!states.get(id).bot)count++;
+    if(count===previousCount)return;
+    try{
+      panelButton.update({label:"VoiceRadar · В голосе: "+count,tint:count?0xff61dca4:null});
+      previousCount=count;
+    }catch{errors.add("Не удалось обновить счётчик");}
+  }
+  try{
+    panelButton=ui.addAccountButton?.({icon:"res://ic_mana_puzzle_piece_plus",label:"VoiceRadar",onPress:()=>showRadar()});
+    extraMenus.push(panelButton);
+  }catch{errors.add("Кнопка VoiceRadar недоступна");}
+  try{
+    extraMenus.push(ui.addMenuAction?.({target:"status",label:"VoiceRadar",children:[
+      {label:"Открыть радар",onPress:()=>showRadar()},
+      {label:"Закреплённые",onPress:()=>{selectTab(1);showRadar();}},
+      {label:"Настройки",onPress:()=>{selectTab(3);showRadar();}}
+    ]}));
+  }catch{errors.add("Меню статуса недоступно");}
+  const userRows=[
+    ["Закрепить",id=>!db.people[id]?.pin,id=>{pin(id);selectTab(1);showRadar();}],
     ["Карточка",id=>!!db.people[id]||states.has(id),id=>showRadar(id)],
     ["История",id=>!!db.people[id],id=>{selectTab(0);openHistory(id);showRadar();}],
-    ["Канал",id=>!!states.get(id)?.guild,id=>{selectTab(5);focusChannel=states.get(id).channel;showRadar();}]
-  ]){
-    const allowed=ctx=>{
+    ["Канал",id=>!!states.get(id)?.guild,id=>{selectTab(5);focusChannel=states.get(id).channel;showRadar();}],
+    ["Mod View",id=>!!states.get(id)?.guild,id=>{showRadar();showPersonWindow(id,"mod");}]
+  ].map(([label,available,open])=>{
+    const visible=ctx=>{
       const id=ctx.userId||ctx.id;
-      return !!db && valid(id) && id!==me && (!ctx.currentUserId||ctx.currentUserId===me) && available(id);
+      return !!db && valid(id) && id!==me && !states.get(id)?.bot && (!ctx.currentUserId||ctx.currentUserId===me) && available(id);
     };
-    try{
-      const remove=ui.addMenuAction?.({target:"user",label:"VoiceRadar · "+label,visible:allowed,
-        onPress:ctx=>{if(allowed(ctx))open(ctx.userId||ctx.id);}});
-      if(typeof remove==="function")extraMenus.push(remove);
-    }catch{errors.add("Меню пользователя недоступно");}
-  }
-  try {
-    menu=ui.addMenuAction?.({
-      target:"user",label:"VoiceRadar · Закрепить",
-      visible:ctx=>!!db && ctx.id!==me && !db.people[ctx.id]?.pin,
-      onPress:ctx=>{
-        const id=ctx.userId || ctx.id;
-        if(!db || !valid(id) || id===me || (ctx.currentUserId && ctx.currentUserId!==me)) return;
-        pin(id);selectTab(1);
-        showRadar();
-      }
-    });
-  } catch {errors.add("Меню пользователя недоступно");}
+    return {label,visible,onPress:ctx=>{if(visible(ctx))open(ctx.userId||ctx.id);}};
+  });
+  try{
+    menu=ui.addMenuAction?.({target:"user",label:"VoiceRadar",visible:ctx=>userRows.some(row=>row.visible(ctx)),children:userRows});
+  }catch{errors.add("Меню пользователя недоступно");}
   try {
     channelMenu=ui.addMenuAction?.({
       target:"channel",label:"VoiceRadar · Состав канала",

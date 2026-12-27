@@ -584,6 +584,15 @@ body button.switch::before{transition:transform .39s cubic-bezier(.2,.8,.2,1),ba
 @keyframes peekOpen{from{opacity:0;transform:translateY(5px) scale(.98)}}
 }
 
+.noticePerson,.roomMember{display:flex;align-items:center;gap:10px;padding-block:6px}
+.noticePerson .ava,.roomMember .ava{width:32px;height:32px;flex:none}
+body.logView .timeline .line{border-left:2px solid #6875bc}
+body.logView .timeline .line.gap{border-left:2px dashed #9198a9}
+body.logView .timeline .line.move:before{content:'↑';font-weight:bold;line-height:14px;text-align:center;width:14px;height:14px;left:-8px;top:3px;color:white;background:#5564be}
+body.logView .timeline .line.leave:before{background:#e98787}
+body.logView .timeline .line.join:before{background:#46c792}
+body.mod select{display:block;width:100%;margin:12px 0}
+body.sensor #list{padding:0 12px}body.sensor footer,body.sensor .logo,body.sensor #stats{display:none}body.sensor header{height:36px;padding:4px 12px}body.sensor main{padding:0}body.sensor .row{margin:0}
 </style>
 <header><div class="logo"><svg width="29" height="29" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="1.5"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="7" opacity=".65"/><path d="M14 14L24 5"/><path d="M14 14V3A11 11 0 0 1 22 6Z" fill="#ffffff49" stroke="none"/><circle cx="14" cy="14" r="2" fill="white"/></svg></div><div class="grow"><h1>Voice Radar</h1><small id="stats">Ожидание Phoenix…</small></div><span class="status">● &nbsp; Подключено</span><button id="health">⌁</button><button id="alerts">♢</button><button id="options" title="Окно и звук">⚙</button><button id="min" title="Свернуть">—</button></header>
 <div class="tools" id="tools"></div><main><article id="list"></article><aside id="side"></aside></main><footer id="foot"></footer><dialog id="prefs"></dialog><div id="toast"></div>
@@ -629,7 +638,7 @@ Object.assign(english,{
  'Запоминать новых собеседников':'Remember new contacts','Состав канала':'Channel members','Только закреплённые':'Pinned only'
 });
 const child=window.viewKind||'main';
-let openedPop=0,seenEpoch,siteIdentity,filterKind='all',historyQuery='',toastKey=0,realTip,tipDelay;
+let openedRoom=0,modServer='',openedPop=0,seenEpoch,siteIdentity,filterKind='all',historyQuery='',toastKey=0,realTip,tipDelay;
 const L=(ru,en)=>state?.lang==='en'?en:ru;
 const translationKeys=Object.keys(english).filter(k=>/[А-Яа-яЁё]/.test(k)).sort((a,b)=>b.length-a.length);
 const phrases=new RegExp('(?<![А-Яа-яЁё])(?:'+translationKeys.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![А-Яа-яЁё])','gu');
@@ -699,7 +708,10 @@ function alertCard(g,compact){
  const head=el('div','sideTitle');head.append(el('strong','',g.items.length>1?L('Голосовая активность','Voice activity'):g.title),el('small','',new Date(g.at).toLocaleTimeString()+(n>1?'  ×'+n:'')));
  panel.append(head);
  for(const a of g.items.slice(0,compact?3:30)){
-   panel.append(el('div','desc',(g.items.length>1?a.title+' · ':'')+translated(a.body)));
+   const note=el('div','noticePerson');
+   if(a.avatar)note.append(avatar(a));
+   note.append(el('div','desc',(g.items.length>1?a.title+' · ':'')+translated(a.body)));
+   panel.append(note);
    const row=el('div','row');
    for(const [k,t] of [['open','История'],['join',L('Войти','Join')],['channel','Открыть канал']])if(a[k])row.append(btn(t,()=>{
     const item=model.notices.find(x=>x.key===a.key);if(item?.[k]){act(item[k].onPress);send('show')}
@@ -726,12 +738,26 @@ function renderChild(){
  list.renderLang=state.lang;
  rev=state.data.rev;model=m;busy=false;
  document.body.className='child '+child;
- const title=child==='mod'?'Mod View':child==='health'?'Диагностика':child==='alerts'?'Уведомления':child==='browser'?'Сайт профиля':'Профиль';
+ const title=child==='sensor'?'Discord Sensor':child==='room'?L('Состав канала','Room members'):child==='mod'?'Mod View':child==='health'?'Диагностика':child==='alerts'?'Уведомления':child==='browser'?'Сайт профиля':'Профиль';
  document.querySelector('h1').textContent=tr(title);$('stats').textContent=child==='browser'?f?.name||'':m.channel;
  $('min').textContent='×';$('min').onclick=()=>send('close');$('min').title=tr('Закрыть');
  const open=[...list.querySelectorAll('details')].map(e=>e.open);
  list.replaceChildren();$('foot').replaceChildren();
- if(child==='health'){
+ if(child==='sensor'){
+   const tools=el('div','row');
+   for(const [cmd,label] of [['back','←'],['forward','→'],['reload','↻']])tools.append(btn(label,()=>send(cmd)));
+   list.append(tools);
+ }else if(child==='room'){
+   const room=m.roomPanel;
+   if(!room){send('close');return}
+   list.append(el('div','box',room.title+' · '+room.people.length));
+   for(const u of room.people){
+     const row=el('div','box roomMember');
+     row.append(avatar(u),el('strong','grow',u.name),el('small','',translated(u.info)));
+     if(u.open)row.append(action(u.open));
+     list.append(row)
+   }
+ }else if(child==='health'){
    list.append(el('div','healthLine',L('Вход и локальная громкость · ','Join and local volume · ')+(state.voiceOnline?L('модуль подключён','module connected'):L('нет модуля','module unavailable'))));
    if(state.voiceOnline){
      const reasons={connected:L('есть голосовое подключение','connected'),disconnected:L('доступен, вне звонка','available, no call'),engine:L('ошибка команды voice_state','voice_state failed'),unsupported:L('клиент не предоставил доступ к голосовым командам','voice commands unavailable'),invalid:L('ошибка параметров','invalid arguments')};
@@ -748,6 +774,21 @@ function renderChild(){
    if(siteIdentity[0]!==f.id){send('close');return}
    list.append(factsCard(f));
    const box=el('div','box');box.append(el('b','',L('Модерация','Moderation')));
+   const choices=[...(f.shared||[])];
+   if(f.currentGuild&&!choices.some(g=>g.id===f.currentGuild))choices.unshift({id:f.currentGuild,name:f.channel,date:f.joined});
+   if(!choices.some(g=>g.id===modServer))modServer=f.currentGuild||choices[0]?.id;
+   if(choices.length){
+     const servers=el('select');servers.setAttribute('aria-label',L('Общий сервер','Shared server'));
+     for(const g of choices)servers.add(new Option(g.name,g.id));
+     servers.value=modServer;
+     servers.onchange=()=>{modServer=servers.value;servers.blur();renderChild()};
+     const selected=choices.find(g=>g.id===modServer);
+     box.append(servers,el('div','desc',selected.date?L('На сервере с ','Member since ')+selected.date:L('Дата вступления неизвестна','Join date unavailable')));
+   }
+   if(modServer!==f.currentGuild||!f.currentGuild){
+     box.append(el('div','desc',L('Действия доступны только на сервере текущего звонка.','Actions require the current voice server.')));
+     list.append(box);return
+   }
    if(!m.moderator)box.append(el('div','desc',L('Включите «Модерация на эту сессию» в разделе «Сервис».','Enable moderation in Service for this session.')));
    const actions=el('div','row');
    for(const a of f.menu)if(['Ко мне','Следовать','Магнит','Отключить от звонка','Мут сервера','Снять мут','Вернуть звук','Откл. звук','Перейти сюда'].includes(a.label))actions.append(action(a));
@@ -908,7 +949,7 @@ function refreshControls(old,next){
 function sensorButton(host,id){
  if(typeof id!=='string'||!/^[1-9][0-9]{15,19}$/.test(id)||BigInt(id)>18446744073709551615n)return;
  const b=btn('',()=>send('sensor:'+id),'ico sensor');
- describe(b,L('Discord Sensor · открыть в браузере','Discord Sensor · open in browser'));
+ describe(b,L('Discord Sensor · открыть в отдельном окне','Discord Sensor · open in a separate window'));
  b.append(art('Sensor'));host.append(b);
 }
 function card(s,buttons,old){
@@ -1649,7 +1690,7 @@ chrome.webview.addEventListener('message',e=>{
  document.documentElement.lang=state.lang;
  describe($('health'),tr('Диагностика'));describe($('alerts'),tr('Уведомления'));describe($('options'),tr('Окно и звук'));describe($('min'),tr('Закрыть'));
  const fresh=state.data?.model;
- if(child==='main' && fresh && fresh.radarBuild!==9047){
+ if(child==='main' && fresh && fresh.radarBuild!==9048){
    $('list').replaceChildren(el('div','box',L('Завершите Discord через трей и запустите Sunbird снова.','Quit Discord from the tray and restart Sunbird.')));
    $('stats').textContent=L('Старая версия Sunbird-плагина. Полностью перезапустите Discord.','Old plugin loaded. Fully restart Discord.');
    return;
@@ -1667,6 +1708,7 @@ chrome.webview.addEventListener('message',e=>{
  }
  if(fresh && seenEpoch!==undefined&&seenEpoch!==fresh.accountEpoch){portraits.clear();send('resetViews');openedPop=0;dismiss();light.close();hideHover();$('toast').replaceChildren();typing=false;clearTimeout(debounce)}
  if(fresh)seenEpoch=fresh.accountEpoch;
+ if(fresh?.roomPanel&&fresh.roomPanel.serial!==openedRoom){openedRoom=fresh.roomPanel.serial;send('room')}
  if(fresh?.pop&&fresh.popSerial!==openedPop){openedPop=fresh.popSerial;send(fresh.popKind==='mod'?'mod':fresh.popKind==='browser'&&fresh.pop.href?'site:'+fresh.pop.href:'profile')}
  const next=state.data?.model.wake||0;
  if(next && next!==wake)send('show');
