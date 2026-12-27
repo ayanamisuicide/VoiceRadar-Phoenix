@@ -585,7 +585,7 @@ sealed class RadarWindow : Form {
         }
     }
     public RadarWindow(){
-        Text="VoiceRadar  •  WebView2";BackColor=Color.FromArgb(9,9,14);
+        Text="VoiceRadar "+Release.Version;BackColor=Color.FromArgb(9,9,14);
         FormBorderStyle=FormBorderStyle.None;MinimumSize=new Size(500,420);StartPosition=FormStartPosition.CenterScreen;
         Size=new Size(Math.Min(1082,Screen.PrimaryScreen.WorkingArea.Width),Math.Min(842,Screen.PrimaryScreen.WorkingArea.Height));
         TopMost=true;

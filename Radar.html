@@ -1745,6 +1745,16 @@ chrome.webview.addEventListener('message',e=>{
  if(state.lang==='auto')state.lang=/^ru/i.test(state.data?.model.discordLocale||navigator.language)?'ru':'en';
  if(child==='main'&&state.choice==='auto'&&(oldChoice!=='auto'||oldLanguage!==state.lang))send('locale:'+state.lang);
  const languageChanged=oldLanguage!==state.lang||configPrimary!==state.primary;
+ if(child==='main' && state.windowVersion){
+   const title=document.querySelector('h1');
+   let version=$('releaseVersion');
+   if(!version){
+     version=el('span');version.id='releaseVersion';
+     version.style.cssText='font-size:12px;font-weight:500;letter-spacing:0;color:var(--dim);white-space:nowrap';
+     title.append(version);
+   }
+   version.textContent=' '+state.windowVersion;
+ }
  const brand=document.querySelector('.logo');
  if(brand)describe(brand,tr('Меню Voice Radar'));configPrimary=state.primary;
  const signature=JSON.stringify([state.theme,state.font,state.lang,state.choice,state.primary,state.globalPrimary,state.hot,state.top,state.alt,state.sound,state.extra,state.custom,state.data?.model.accountEpoch,!!state.data?.model.recentLimit]);
